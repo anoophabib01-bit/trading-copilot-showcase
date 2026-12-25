@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Anoop Habib — AI Engineer, Agentic Systems for Trading</title>
+<style>
+ *{box-sizing:border-box;margin:0;padding:0}
+ :root{--bg:#0b0f14;--card:#131920;--line:#232c37;--tx:#e6edf3;--mut:#8b98a8;--acc:#4c9aff;--grn:#3fb950;--amb:#d29922;--red:#f85149}
+ body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--tx);line-height:1.6;-webkit-font-smoothing:antialiased}
+ .wrap{max-width:900px;margin:0 auto;padding:56px 24px 80px}
+ header{margin-bottom:44px}
+ h1{font-size:34px;font-weight:680;letter-spacing:-.025em;line-height:1.15}
+ .role{color:var(--acc);font-size:17px;margin-top:8px;font-weight:500}
+ .contact{margin-top:16px;font-size:14px;color:var(--mut)}
+ .contact a{color:var(--acc);text-decoration:none;border-bottom:1px solid rgba(76,154,255,.3)}
+ h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--mut);margin:44px 0 16px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+ p{margin-bottom:14px;color:#c9d4e0}
+ .lead{font-size:17px;color:var(--tx)}
+ ul{margin:0 0 14px 18px}li{margin-bottom:7px;color:#c9d4e0}
+ b,strong{color:#fff;font-weight:600}
+ .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0}
+ .stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:15px}
+ .stat .n{font-size:25px;font-weight:680;color:var(--acc);letter-spacing:-.02em}
+ .stat .l{font-size:11.5px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-top:5px}
+ .flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(158px,1fr));gap:10px;margin:18px 0}
+ .step{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;font-size:13.5px}
+ .step b{display:block;color:var(--acc);font-size:11px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:7px}
+ .story{background:var(--card);border:1px solid var(--line);border-left:3px solid var(--amb);border-radius:8px;padding:15px 17px;margin-bottom:12px}
+ .story.win{border-left-color:var(--grn)}
+ .story .t{font-weight:620;color:#fff;margin-bottom:5px}
+ .story .d{font-size:14px;color:var(--mut)}
+ .stack{display:flex;flex-wrap:wrap;gap:7px;margin-top:6px}
+ .chip{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:4px 12px;font-size:12.5px;color:#c9d4e0}
+ .cta{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px;margin-top:16px}
+ .cta a{color:var(--acc);text-decoration:none;font-weight:600}
+ footer{margin-top:46px;padding-top:18px;border-top:1px solid var(--line);color:#5f6b7a;font-size:12.5px}
+ .ph{color:var(--amb);font-size:12.5px}
+</style></head><body><div class="wrap">
+
+<header>
+  <h1>Anoop Habib</h1>
+  <div class="role">AI Engineer — agentic systems for trading</div>
+  <div class="contact">anoop.habib01@gmail.com · +91 95911 81444 · <a href="https://www.linkedin.com/in/anoop-habib-26a942379">LinkedIn</a> · <a href="https://github.com/anoophabib01-bit/trading-copilot-showcase">GitHub</a> · <a href="#">See it running</a></div>
+</header>
+
+<p class="lead">I build AI systems that run against live markets, where being wrong has a cost. I designed and built <b>Trading Co-Pilot</b> from scratch — an agentic co-pilot that reads a live chart, coaches a trader, and enforces their risk rules in real time.</p>
+
+<h2>The problem I started from</h2>
+<p>Traders don't usually fail because their strategy is wrong. They fail because under pressure they break their own rules — doubling size after a loss, trading past a loss limit, staying in past the stop. Every charting tool on the market shows you the market and leaves the discipline to you. Nobody had built the thing that says <b>no</b>.</p>
+<p>So I built it, then ran it live for months — including the parts that failed.</p>
+
+<h2>What it does</h2>
+<ul>
+  <li><b>Reads the live chart</b> — drives TradingView Desktop over the Chrome DevTools Protocol and serves price, OHLCV, timeframes and drawings to an agent through a custom MCP server.</li>
+  <li><b>Routes across models</b> — Claude, Groq, Gemini and local models with automatic fallback, so a provider outage or a rate limit degrades quality instead of stopping the system.</li>
+  <li><b>Coaches in real time</b> — detects setups, reads market structure across timeframes, and flags a rule violation while the trade is still open, not in a review afterwards.</li>
+  <li><b>Enforces the rules</b> — size caps, loss tiers, trades per session, session windows, held as data so they change without touching code.</li>
+  <li><b>Earns its autonomy</b> — shadow → assist → control. The agent may only act unsupervised at each level after logged evidence at the level below.</li>
+  <li><b>Logs everything</b> — every signal, decision and outcome to append-only JSONL, so results can be evaluated rather than asserted.</li>
+</ul>
+
+<h2>Architecture</h2>
+<div class="flow">
+  <div class="step"><b>1 · Chart bridge</b>Chrome DevTools Protocol to TradingView Desktop; bar data cached, repaired and stitched across sessions.</div>
+  <div class="step"><b>2 · MCP server</b>A standalone tool server exposing chart state, data and actions to any agent — the integration layer.</div>
+  <div class="step"><b>3 · Model router</b>Multi-provider routing with automatic fallback, token budgets and cost control.</div>
+  <div class="step"><b>4 · Agent + rules</b>Coaching agent over live market data; rules-as-data engine enforces caps, tiers and windows.</div>
+  <div class="step"><b>5 · Autonomy + log</b>Shadow/assist/control ladder with evidence gates; append-only JSONL decision log for evaluation and audit.</div>
+</div>
+<p style="font-size:14px;color:var(--mut)">Roughly <b>150 application modules</b> and <b>33 interface components</b>, with a separate tested MCP package.</p>
+
+<h2>What it survived in production</h2>
+<p style="font-size:14.5px">This is the part that separates a system from a demo. Running it daily against live accounts produced real failures, and each one changed the architecture.</p>
+<div class="grid">
+  <div class="stat"><div class="n">102</div><div class="l">Risk-guard events logged</div></div>
+  <div class="stat"><div class="n">169</div><div class="l">Feed-integrity checks</div></div>
+  <div class="stat"><div class="n">145</div><div class="l">Bar repairs applied</div></div>
+  <div class="stat"><div class="n">1,508</div><div class="l">Behaviour patterns stored</div></div>
+  <div class="stat"><div class="n">40</div><div class="l">Daily session reviews</div></div>
+  <div class="stat"><div class="n">62</div><div class="l">Days of signal data</div></div>
+</div>
+<div class="story"><div class="t">The guard failed silently</div><div class="d">The position-size guard stopped enforcing without throwing an error — the worst kind of failure, because everything looked healthy. Fix: a health protocol that asserts the guard is <i>live</i>, not merely that it exists, plus a separate oversize log so a silent stop can never hide again.</div></div>
+<div class="story"><div class="t">The feed reported positions that didn't exist</div><div class="d">A stale broker feed produced phantom positions, which would have corrupted every downstream decision. Fix: feed-integrity checks comparing the reported state against the platform, with the mismatched state preserved for forensics rather than overwritten.</div></div>
+<div class="story win"><div class="t">Bad data never reached the statistics</div><div class="d">Corrupted outcome rows and malformed candles were quarantined and repaired instead of being averaged into performance numbers. A metric computed from dirty data is worse than no metric.</div></div>
+<div class="story win"><div class="t">The system graded discipline, not profit</div><div class="d">A losing trade that followed every rule is logged as a disciplined loss — a positive. A winning trade that broke a rule is a failure regardless of P&amp;L. Without that distinction the system would teach the trader that breaking rules pays.</div></div>
+
+<h2>Stack</h2>
+<div class="stack">
+  <span class="chip">Node.js</span><span class="chip">JavaScript</span><span class="chip">Python</span>
+  <span class="chip">MCP servers</span><span class="chip">LLM orchestration</span><span class="chip">Multi-agent systems</span>
+  <span class="chip">Chrome DevTools Protocol</span><span class="chip">WebSocket / HTTP</span><span class="chip">Append-only JSONL pipelines</span>
+  <span class="chip">Pine Script</span><span class="chip">Backtesting</span><span class="chip">Risk engines</span>
+</div>
+
+<h2>What I'm looking for</h2>
+<p>An AI engineering role where the systems reach production and the results are measurable — most of all in trading technology, prop firms, brokerages, and the vendors that build for them. I've traded indices, futures and forex, and passed prop-firm evaluations, so the domain isn't theory to me.</p>
+<div class="cta">
+  <p style="margin-bottom:10px"><b>See it running.</b> Two-minute demo of the live system, including a rule violation being caught before the trade closes.</p>
+  <p style="margin-bottom:0"><a href="#">See it running</a> · <a href="mailto:anoop.habib01@gmail.com">anoop.habib01@gmail.com</a> · +91 95911 81444</p>
+</div>
+
+<footer>
+  Anoop Habib · AI Engineer · agentic systems for trading
+</footer>
+</div></body></html>
