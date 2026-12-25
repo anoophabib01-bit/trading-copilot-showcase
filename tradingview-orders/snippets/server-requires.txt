@@ -1,0 +1,10 @@
+const orderGateway = require('./order-gateway');   // T1.3 — the one refusal decision
+const aiGateShadow = require('./ai-decision-gate-shadow');       // the AI entry gate running in SHADOW — records, refuses nothing (2026-10-01, pure + unit-tested)
+const aiGateShadowStore = require('./ai-decision-gate-shadow-store'); // its append-only ledger: DATA/ai_gate_shadow/<day>.jsonl
+const autonomyExec = require('./autonomy-exec'); // 2026-09-23: may CONTROL submit that ticket with NO click? Decides only — handleTradeConfirm still places it
+const autonomyTicket = require('./autonomy-ticket'); // offers a fired setup as an APPROVABLE ticket, and makes the registry's shadowOnly an enforced promise rather than a label
+const tradeConfirmDedup = require('./trade-confirm-dedup'); // Phase 2b: double-submit/idempotency guard — unit-tested
+const tradeTicketParse = require('./trade-ticket-parse'); // Phase 2b: pure parser for JUDGE_PERSONA's TRADE_TICKET line — unit-tested
+const tradeConfirmRules = require('./trade-confirm-rules'); // Phase 2a/2b rule-check for the confirm/execute flow — unit-tested
+const tier = require('./tier.js'); // free/local/cloud gate. DEFAULT is 'local' (full enforcement): with no licence.json every guard above behaves exactly as before. See app/test/tier.test.js.
+const activeTier = tier.readLicence().tier; // resolved once at boot

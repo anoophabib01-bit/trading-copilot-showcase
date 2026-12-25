@@ -1,0 +1,24 @@
+  {
+    id: 'order-gateway',
+    title: 'One decision governs every order the app places',
+    number: null,
+    enforcedIn: { file: 'server.js', symbol: 'placeMarketOrder' },
+    module: 'order-gateway.js',
+    test: 'test/order-gateway.test.js',
+    strength: STRENGTH.BLOCKS,
+    why: 'Three call sites reached the broker directly, each with its own idea of what was '
+       + 'allowed. On 2026-09-03 the size-freeze HARD STOP fired correctly and had no power to act.',
+    limits: 'Risk-REDUCING orders (reduce/flatten) are deliberately never blocked — a day-stop '
+          + 'must not trap an open position. Cannot prevent a manual TradingView order.',
+  },
+  {
+    id: 'size-floor',
+    title: 'Never trade below the minimum size',
+    number: 'sizeFloor',
+    enforcedIn: { file: 'prop-risk-check.js', symbol: 'checkTicket' },
+    test: 'test/prop-risk-check.test.js',
+    strength: STRENGTH.ADVISORY,
+    limits: 'Warns only: the app places no orders, so this cannot stop a trade. It is checked for the GO badge (prop-risk-check.js).',
+    why: 'One-contract trades lose in both stages: eval 25% win rate / -$361, funded 54% but ' // futures-history: his recorded futures trades
+       + 'still -$345. Sizing down to 1 is what hesitation looks like in the ledger.',
+  },

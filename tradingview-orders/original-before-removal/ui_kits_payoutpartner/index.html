@@ -1,0 +1,65 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="PayoutPartner workspace — skin switcher" subtitle="Brief wireframes × skins: Original / PostHog (Cream) / Coinbase (White) / Maru, light + dark" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>PayoutPartner — workspace mockup</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="../../vendor/react.development.js"></script>
+<script src="../../vendor/react-dom.development.js"></script>
+<script src="../../vendor/babel.min.js"></script>
+<script src="../../ds-bundle.js"></script>
+<script src="../../../../size-words.js"></script><script src="defaults.js"></script>
+<style>html,body{height:100%;margin:0;overflow:hidden}body{font-family:var(--font-ui);background:var(--bg);color:var(--text);transition:background .2s}#root{height:100%}@keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}</style></head>
+<body><div id="root"></div>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="Maru.jsx"></script>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="AccountPicker.jsx"></script>
+<script type="text/babel" src="TabJournal.jsx"></script>
+<script type="text/babel" src="TabMoney.jsx"></script>
+<script type="text/babel" src="TabDaily.jsx"></script>
+<script type="text/babel">
+const SKIN_CLASS={original:{light:'',dark:'theme-dark'},cream:{light:'skin-cream',dark:'skin-cream-dark'},white:{light:'skin-white',dark:'skin-white-dark'},maru:{light:'skin-maru',dark:'skin-maru-dark'}};
+const q=new URLSearchParams(location.search);
+const TWEAK_DEFAULTS=/*EDITMODE-BEGIN*/{"skin":"maru","mode":"dark","state":"normal","tab":"Family Tree","picker":false}/*EDITMODE-END*/;
+const TABS=['Analysis','Journal','Trades','Insights','Plan','Cost','Family Tree','What-if'];
+function App(){
+  const [t,setTweak]=useTweaks(TWEAK_DEFAULTS);
+  const skin=q.get('skin')||t.skin, mode=q.get('mode')||t.mode, state=q.get('state')||t.state;
+  const [tab,setTab]=React.useState(q.get('tab')||t.tab);
+  const [picker,setPicker]=React.useState(q.has('picker')||t.picker);
+  const [acct,setAcct]=React.useState(PP.accounts[0]);
+  const [stage,setStage]=React.useState('EVAL');
+  const [open,setOpen]=React.useState(!q.has('embed')&&window.innerHeight>760);
+  const [today,setToday]=React.useState({pnl:180,peak:210,trough:-20,n:2});
+  const [msgs,setMsgs]=React.useState([
+    {type:'fix',text:'Corrected balance from the ledger: $50,460 → $50,420. The ledger is the source of truth.'},
+    {type:'coach',text:'Recovery is at 73%. Four Body sessions in a row; six more before the next account makes sense.'},
+    {type:'coach',text:'2 trades, plan followed. Stop for the day?',replies:['Yes, end session','One more setup']}]);
+  React.useEffect(()=>{document.documentElement.className=SKIN_CLASS[skin][mode];},[skin,mode]);
+  React.useEffect(()=>{if(q.has('embed'))return;const i=setInterval(()=>setToday(d=>{const p=Math.round(d.pnl+(Math.random()-.48)*12);return {...d,pnl:p,peak:Math.max(d.peak,p),trough:Math.min(d.trough,p)};}),1800);return()=>clearInterval(i);},[]);
+  React.useEffect(()=>{if(state==='breached')setMsgs(m=>[...m,{type:'warn',text:'Floor touched at 19:42 IST. Apex C is now an Elder. Write its lesson in one line; 3 sessions on sim before the earned gate can open. No purchase today.'}]);if(state==='near')setMsgs(m=>[...m,{type:'warn',text:'Cushion is $310. One full stop ends the account. Smallest size or stop.'}]);},[state]);
+  const reply=x=>{setMsgs(m=>[...m,{role:'user',text:x}]);setTimeout(()=>setMsgs(m=>[...m,x.startsWith('Yes')?{type:'coach',text:'Session ended. Today was a Body: inside size, no chase, gave back $30 of $210. One fix for tomorrow: take the first target at 1R.'}:x.startsWith('One')?{type:'warn',text:'That would be trade 3 against a max of 3 on a day already at plan. I would not.'}:{type:'coach',text:'Noted. Nothing in that changes today’s plan.'}]),500);};
+  const body={Analysis:AnalysisTab,Journal:JournalTab,Trades:TradesTab,Insights:InsightsTab,Plan:PlanTab,Cost:CostTab,'Family Tree':FamilyTab,'What-if':WhatIfTab}[tab];
+  const {Tabs}=window.PayoutPartnerDS;
+  return <div style={{height:'100%',display:'flex',flexDirection:'column',position:'relative'}}>
+    <TitleBar acct={acct} stage={stage} setStage={setStage} onAccount={()=>setPicker(true)} skin={skin} setSkin={v=>setTweak('skin',v)} mode={mode} setMode={v=>setTweak('mode',v)}/>
+    {state==='breached'&&<div role="alert" style={{background:'var(--red)',color:'#fff',fontWeight:700,fontSize:12.5,letterSpacing:'.04em',textAlign:'center',padding:'6px'}}>ACCOUNT BREACHED — READ-ONLY · moved to Elders and logged to Cost</div>}
+    <div style={{flex:1,display:'flex',minHeight:0}}>
+      <LeftPanel acct={acct} stage={stage} state={state} today={today} onEndSession={()=>reply('Yes, end session')} onEndDay={()=>setMsgs(m=>[...m,{type:'fix',text:'Day saved: snapshot for 24/10/2026 written to Lucid A.'}])}/>
+      <main style={{flex:1,minWidth:0,display:'flex',flexDirection:'column'}}>
+        <div style={{padding:'10px 16px',borderBottom:'1px solid var(--border)',background:'var(--panel)'}}><div style={{overflowX:'auto',scrollbarWidth:'none'}}><Tabs tabs={TABS.map(x=>({value:x,label:(x==='Family Tree'||x==='What-if')?<>{x}<span style={{marginLeft:5,display:'inline-block',width:6,height:6,borderRadius:'50%',background:'currentColor',opacity:.7,verticalAlign:'1px'}} title="New"></span></>:x}))} value={tab} onChange={setTab} style={{minWidth:'max-content',overflow:'visible'}}/></div></div>
+        <div style={{flex:1,overflow:'auto',padding:16,pointerEvents:state==='breached'?'none':'auto'}}>{state==='loading'?<Loading/>:React.createElement(body,{state})}</div>
+      </main>
+    </div>
+    <Jessi msgs={msgs} onSend={reply} open={open} setOpen={setOpen}/>
+    {picker&&<AccountPicker onPick={a=>{setAcct(a.name?a:{...a,name:'Slot '+a.slot});setStage(a.stage==='FUNDED'?'FUNDED':'EVAL');setPicker(false);}} onClose={()=>setPicker(false)}/>}
+    <TweaksPanel>
+      <TweakSection label="Skin"/>
+      <TweakSelect label="Design" value={skin} options={SKINS} onChange={v=>setTweak('skin',v)}/>
+      <TweakRadio label="Mode" value={mode} options={['light','dark']} onChange={v=>setTweak('mode',v)}/>
+      <TweakSection label="Account state"/>
+      <TweakSelect label="State" value={state} options={[{value:'normal',label:'Normal'},{value:'empty',label:'Empty (no trades)'},{value:'loading',label:'Loading'},{value:'near',label:'Close to floor'},{value:'breached',label:'Breached'},{value:'corrected',label:'Data corrected'}]} onChange={v=>setTweak('state',v)}/>
+      <TweakButton label="Open account picker" onClick={()=>setPicker(true)}/>
+    </TweaksPanel>
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>

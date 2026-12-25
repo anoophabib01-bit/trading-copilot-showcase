@@ -1,0 +1,167 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="Onboarding — landing · signup · primer · first account" subtitle="New-user flow in the Maru skin; lands in Workspace v3" -->
+<!DOCTYPE html><html class="skin-maru"><head><meta charset="utf-8"><title>PayoutPartner — get started</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="../../vendor/react.development.js"></script>
+<script src="../../vendor/react-dom.development.js"></script>
+<script src="../../vendor/babel.min.js"></script>
+<script src="../../ds-bundle.js"></script>
+<script src="defaults.js"></script>
+<style>html,body{height:100%;margin:0}body{font-family:var(--font-ui);background:var(--bg);color:var(--text)}#root{min-height:100%}a{color:var(--accent)}
+@keyframes mfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}@keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.col{display:flex;flex-direction:column}button:focus-visible,input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style></head>
+<body><div id="root"></div>
+<script type="text/babel" src="Maru.jsx"></script>
+<script type="text/babel">
+const {Maru,MaruMark}=window;
+const mono='var(--font-mono)',disp='var(--font-display)';
+const Hd=({s=34,children,style})=><div style={{fontFamily:disp,fontWeight:'var(--display-weight)',letterSpacing:'var(--display-tracking)',fontSize:s,lineHeight:1.08,...style}}>{children}</div>;
+const Btn=({primary,ghost,children,onClick,style})=><button onClick={onClick} style={{fontFamily:'inherit',fontSize:14,fontWeight:600,padding:'11px 20px',borderRadius:'var(--radius-btn)',cursor:'pointer',border:'1px solid '+(ghost?'var(--border2)':'var(--accent)'),background:primary?'var(--accent)':ghost?'transparent':'var(--surface)',color:primary?'var(--accent-active-text)':'var(--text)',...style}}>{children}</button>;
+const Wrap=({children,max=1080})=><div style={{maxWidth:max,margin:'0 auto',padding:'0 32px'}}>{children}</div>;
+const Nav=({onStart,onLogin})=><header style={{height:64,borderBottom:'1px solid var(--border)',display:'flex',alignItems:'center',position:'sticky',top:0,background:'color-mix(in srgb,var(--bg) 88%,transparent)',backdropFilter:'blur(10px)',zIndex:10}}><Wrap max={1180}><div style={{display:'flex',alignItems:'center',gap:10}}><MaruMark size={22}/><span style={{fontFamily:disp,fontWeight:'var(--display-weight)',fontSize:17}}>PayoutPartner</span><span style={{flex:1}}></span><a onClick={onLogin} style={{cursor:'pointer',fontSize:14,marginRight:18}}>Log in</a><Btn primary onClick={onStart}>Get started — free</Btn></div></Wrap></header>;
+
+function Landing({go}){
+  const loop=[['Buy eval','🎟️','A paid test with a profit target and a drawdown wall.'],['Pass','🎯','Hit the target without breaching. No rush — process over P&L.'],['Funded','🏦','Trade their money. Protect the floor, reach payout.'],['Payout','💸','Take 80–90%. Recover what you spent. Buy the next from profit.']];
+  return <div className="col" style={{animation:'fade .3s'}}>
+    <Nav onStart={()=>go('signup')} onLogin={()=>go('signup')}/>
+    <Wrap max={1180}><div style={{display:'grid',gridTemplateColumns:'1.1fr .9fr',gap:48,alignItems:'center',padding:'64px 0 48px'}}>
+      <div>
+        <div style={{fontFamily:mono,fontSize:12,letterSpacing:'.14em',textTransform:'uppercase',color:'var(--text-dim)',marginBottom:18}}>For prop-firm traders · futures today, forex soon</div>
+        <Hd s={52}>Earn your next account, <span style={{color:'var(--text-dim)'}}>don't buy it.</span></Hd>
+        <p style={{fontSize:17,lineHeight:1.6,color:'var(--text-mid)',maxWidth:'46ch',marginTop:20}}>PayoutPartner runs one loop: pass the eval, get funded, take payouts, and pay for the next account from profit. A journal and a coach that actually push back — not more charts.</p>
+        <div style={{display:'flex',gap:12,marginTop:28}}><Btn primary onClick={()=>go('signup')}>Get started — free</Btn><Btn ghost onClick={()=>go('primer')}>How prop trading works</Btn></div>
+        <div style={{fontSize:12.5,color:'var(--text-dim)',fontFamily:mono,marginTop:18}}>Recovery % · one number: payouts ÷ fees. At 100% the next account is free.</div>
+      </div>
+      <div style={{display:'grid',placeItems:'center'}}><div style={{animation:'mfloat 3.6s ease-in-out infinite',textAlign:'center'}}><Maru pnl={200} peak={200} trough={0} height={190}/><div style={{fontFamily:mono,fontSize:12,color:'var(--text-dim)',marginTop:12}}>Maru — your trading day, drawn from your record</div></div></div>
+    </div></Wrap>
+    <div style={{borderTop:'1px solid var(--border)',borderBottom:'1px solid var(--border)',background:'var(--surface)'}}><Wrap max={1180}><div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:1,background:'var(--border)'}}>{loop.map(([t,e,d],i)=><div key={t} style={{background:'var(--surface)',padding:'26px 22px'}}><div style={{fontSize:26}}>{e}</div><div style={{fontFamily:mono,fontSize:11,color:'var(--text-dim)',margin:'10px 0 4px'}}>0{i+1}</div><Hd s={17}>{t}</Hd><p style={{fontSize:13.5,color:'var(--text-mid)',lineHeight:1.55,marginTop:6}}>{d}</p></div>)}</div></Wrap></div>
+    <Wrap max={1180}><div style={{padding:'40px 0',display:'flex',alignItems:'center',gap:16,flexWrap:'wrap'}}><div style={{fontFamily:mono,fontSize:11,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--text-dim)'}}>Partners</div><div style={{flex:1,display:'flex',gap:10,overflow:'hidden'}}>{['Apex','Topstep','Tradeify','Breakout','FTMO','The Funded Trader'].map(f=><div key={f} style={{flex:'none',padding:'8px 16px',border:'1px dashed var(--border2)',borderRadius:'var(--radius-tile)',fontSize:12.5,color:'var(--text-mid)'}}>{f}</div>)}</div><span style={{fontSize:11,color:'var(--text-dim)'}}>Affiliate · we may earn a commission</span></div></Wrap>
+    <footer style={{borderTop:'1px solid var(--border)',padding:'28px 0',fontSize:12.5,color:'var(--text-dim)'}}><Wrap max={1180}>PayoutPartner · beta · personal tool, not financial advice · <a onClick={()=>go('signup')} style={{cursor:'pointer'}}>Get started</a></Wrap></footer>
+  </div>;
+}
+function Signup({go}){
+  const [mode,setMode]=React.useState('signup');
+  const field={width:'100%',boxSizing:'border-box',height:44,background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:'var(--radius-tile)',padding:'0 14px',color:'var(--text)',fontFamily:'inherit',fontSize:14,marginTop:6};
+  return <div style={{minHeight:'100vh',display:'grid',gridTemplateColumns:'1fr 1fr'}}>
+    <div style={{display:'grid',placeItems:'center',padding:40,animation:'fade .3s'}}>
+      <div style={{width:360,maxWidth:'100%'}}>
+        <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:28}}><MaruMark size={22}/><span style={{fontFamily:disp,fontWeight:'var(--display-weight)',fontSize:17}}>PayoutPartner</span></div>
+        <Hd s={26}>{mode==='signup'?'Create your account':'Welcome back'}</Hd>
+        <p style={{fontSize:13.5,color:'var(--text-mid)',marginTop:6}}>{mode==='signup'?'Free in beta. No card. Start with one eval slot.':'Log in to your desk.'}</p>
+        <div style={{marginTop:22}}>
+          {mode==='signup'&&<label style={{fontSize:12.5,color:'var(--text-dim)'}}>Name<input style={field} placeholder="Your name"/></label>}
+          <label style={{fontSize:12.5,color:'var(--text-dim)',display:'block',marginTop:14}}>Email<input style={field} placeholder="you@email.com"/></label>
+          <label style={{fontSize:12.5,color:'var(--text-dim)',display:'block',marginTop:14}}>Password<input type="password" style={field} placeholder="••••••••"/></label>
+          <Btn primary onClick={()=>go(mode==='signup'?'primer':'app')} style={{width:'100%',marginTop:20,justifyContent:'center'}}>{mode==='signup'?'Create account →':'Log in →'}</Btn>
+          <button style={{width:'100%',height:44,marginTop:10,borderRadius:'var(--radius-btn)',border:'1px solid var(--border)',background:'var(--surface)',color:'var(--text)',fontFamily:'inherit',fontSize:14,cursor:'pointer'}}>Continue with Google</button>
+        </div>
+        <div style={{fontSize:13,color:'var(--text-dim)',marginTop:20}}>{mode==='signup'?'Already have an account? ':'New here? '}<a onClick={()=>setMode(mode==='signup'?'login':'signup')} style={{cursor:'pointer'}}>{mode==='signup'?'Log in':'Create one'}</a></div>
+        <a onClick={()=>go('landing')} style={{cursor:'pointer',fontSize:12.5,color:'var(--text-dim)',display:'inline-block',marginTop:24}}>← Back</a>
+      </div>
+    </div>
+    <div style={{background:'var(--surface)',borderLeft:'1px solid var(--border)',display:'grid',placeItems:'center',padding:40}}>
+      <div style={{maxWidth:360}}><div style={{animation:'mfloat 3.6s ease-in-out infinite'}}><Maru pnl={200} peak={200} trough={0} height={120}/></div><Hd s={20} style={{marginTop:24}}>One number keeps you honest</Hd><p style={{fontSize:14,color:'var(--text-mid)',lineHeight:1.6,marginTop:8}}>Recovery % — payouts received against everything you've spent on evals. The app never nudges you to buy after a loss; a new account only appears once you've earned it.</p></div>
+    </div>
+  </div>;
+}
+const PRIMER=[
+  ['What an evaluation is','🎟️','A prop firm sells you a test. Hit a profit target under their rules and they fund you with their capital. The eval is a cost to recover — the whole app is built to get you out of it fast and earn it back.',{pnl:0,peak:60,trough:-60}],
+  ['The drawdown floor','🧱','The one line your balance can never touch. End-of-day trailing drawdown rises with each day you close green, until it locks at your start plus the buffer. We keep the cushion to it in front of you all day.',{pnl:-40,peak:40,trough:-120}],
+  ['The daily loss limit','✋','A separate wall. Lose too much in one session and the day ends — but the account survives. On your desk this is the day stop. Hitting it is not failure; trading past it is.',{pnl:-30,peak:20,trough:-90}],
+  ['Profit target & payout','💸','Clear the target and you\'re funded. On a funded account you withdraw 80–90% of profit. Many firms add a consistency rule — no single day too large a share — so steady beats spiky.',{pnl:150,peak:170,trough:-20}],
+  ['Maru is your day','🕯️','Every session draws one candle from your own record. Body = what you kept, wick = what you reached for and gave back. Three forms: Wick, Body, Marubozu. Forms reset daily — tomorrow starts from zero.',{pnl:200,peak:200,trough:0}],
+  ['The earned loop','🔁','Pass → funded → payout → recover costs → next account from profit. Recovery % sits above it all. At 100%, the family pays for the next account, not you. That\'s the whole game.',{pnl:120,peak:140,trough:-10}]
+];
+function Primer({go}){
+  const [i,setI]=React.useState(0);const s=PRIMER[i];
+  return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:32}}>
+    <div style={{width:620,maxWidth:'100%'}}>
+      <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:20}}><span style={{fontFamily:mono,fontSize:11,letterSpacing:'.1em',textTransform:'uppercase',color:'var(--text-dim)'}}>Prop trading in 6 steps</span><span style={{flex:1}}></span><a onClick={()=>go('account')} style={{cursor:'pointer',fontSize:12.5,color:'var(--text-dim)'}}>Skip →</a></div>
+      <div style={{display:'flex',gap:4,marginBottom:28}}>{PRIMER.map((_,k)=><button key={k} onClick={()=>setI(k)} aria-label={'Step '+(k+1)} style={{flex:1,height:4,borderRadius:3,border:'none',cursor:'pointer',background:k<=i?'var(--accent)':'var(--surface3)'}}></button>)}</div>
+      <div key={i} style={{display:'grid',gridTemplateColumns:'auto 1fr',gap:28,alignItems:'center',animation:'fade .25s'}}>
+        <div style={{textAlign:'center'}}><div style={{animation:'mfloat 3.4s ease-in-out infinite'}}><Maru {...s[3]} height={150}/></div></div>
+        <div><div style={{fontSize:30}}>{s[1]}</div><Hd s={24} style={{marginTop:10}}>{s[0]}</Hd><p style={{fontSize:15,lineHeight:1.62,color:'var(--text-mid)',marginTop:12}}>{s[2]}</p></div>
+      </div>
+      <div style={{display:'flex',alignItems:'center',gap:12,marginTop:36}}><span style={{fontFamily:mono,fontSize:12,color:'var(--text-dim)'}}>{i+1} / {PRIMER.length}</span><span style={{flex:1}}></span>{i>0&&<Btn ghost onClick={()=>setI(i-1)}>Back</Btn>}<Btn primary onClick={()=>i<PRIMER.length-1?setI(i+1):go('account')}>{i<PRIMER.length-1?'Next →':'Add your first account →'}</Btn></div>
+    </div>
+  </div>;
+}
+function FirstAccount({go}){
+  const [firm,setFirm]=React.useState('Apex');const [size,setSize]=React.useState('50K');const [cls,setCls]=React.useState('futures');
+  const pick={display:'flex',gap:8,flexWrap:'wrap',marginTop:8};
+  const chip=(on)=>({fontFamily:'inherit',fontSize:13,padding:'8px 14px',borderRadius:'var(--radius-btn)',border:'1px solid '+(on?'var(--accent)':'var(--border)'),background:on?'var(--accent-dim)':'var(--surface)',color:'var(--text)',cursor:'pointer',fontWeight:on?600:400});
+  const firms=PP.firms.filter(f=>f.type===cls);
+  return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:32}}>
+    <div style={{width:560,maxWidth:'100%',animation:'fade .3s'}}>
+      <div style={{textAlign:'center',marginBottom:8}}><div style={{animation:'mfloat 3.6s ease-in-out infinite',display:'inline-block'}}><Maru pnl={0} peak={60} trough={-60} height={90}/></div></div>
+      <Hd s={24} style={{textAlign:'center'}}>Add your first account</Hd>
+      <p style={{fontSize:14,color:'var(--text-mid)',textAlign:'center',marginTop:6}}>Sample numbers for the beta — nothing real is stored.</p>
+      <div style={{background:'var(--surface)',border:'1px solid var(--border)',borderRadius:'var(--radius-card)',padding:22,marginTop:22}}>
+        <div style={{fontSize:12.5,color:'var(--text-dim)'}}>Asset class</div>
+        <div style={pick}><button style={chip(cls==='futures')} onClick={()=>setCls('futures')}>Futures</button><button style={{...chip(cls==='forex'),opacity:.7}} onClick={()=>setCls('forex')}>Forex / CFD <span style={{fontSize:9,fontWeight:700,color:'var(--amber)',marginLeft:4}}>SOON</span></button></div>
+        <div style={{fontSize:12.5,color:'var(--text-dim)',marginTop:16}}>Firm</div>
+        <div style={pick}>{firms.map(f=><button key={f.name} style={chip(firm===f.name)} onClick={()=>setFirm(f.name)}>{f.name}</button>)}</div>
+        <div style={{fontSize:12.5,color:'var(--text-dim)',marginTop:16}}>Account size</div>
+        <div style={pick}>{['25K','50K','100K','150K'].map(s=><button key={s} style={chip(size===s)} onClick={()=>setSize(s)}>{s}</button>)}</div>
+        {cls==='forex'&&<div style={{marginTop:16,fontSize:12.5,color:'var(--amber)'}}>Forex accounts are coming soon — you can still set one up to see the layout.</div>}
+      </div>
+      <Btn primary onClick={()=>go('payment')} style={{width:'100%',justifyContent:'center',marginTop:18}}>Continue to plans →</Btn>
+      <a onClick={()=>go('primer')} style={{cursor:'pointer',fontSize:12.5,color:'var(--text-dim)',display:'inline-block',marginTop:16}}>← Back to primer</a>
+    </div>
+  </div>;
+}
+function Payment({go}){
+  const [yr,setYr]=React.useState(true);
+  const tiers=[
+    {id:'rookie',name:'Rookie',tag:'One eval at a time',m:19,y:15,feats:['1 account slot','Journal, calendar & stats','Maru — your daily candle','Pre-trade checklist & day stop','Jessi coach — basics'],cta:'Start Rookie'},
+    {id:'funded',name:'Funded',tag:'Most traders',m:39,y:31,best:true,feats:['Up to 5 account slots','Everything in Rookie','Full Jessi — Debate & Scalper','Forensics (MAE/MFE) & patterns','Family tree & Recovery %','Cost ledger across accounts'],cta:'Start Funded'},
+    {id:'desk',name:'Desk',tag:'Multi-account, multi-instrument',m:79,y:63,feats:['Everything in Funded','Multiple instruments live','Priority coaching & reviews','Broker live-feed + guards','Forex / CFD when it lands','Early access to new features'],cta:'Start Desk'}
+  ];
+  const price=t=>yr?t.y:t.m;
+  return <div style={{minHeight:'100vh',padding:'40px 0 60px',animation:'fade .3s'}}>
+    <Wrap max={1080}>
+      <div style={{textAlign:'center'}}>
+        <div style={{animation:'mfloat 3.6s ease-in-out infinite',display:'inline-block'}}><Maru pnl={200} peak={200} trough={0} height={78}/></div>
+        <Hd s={30} style={{marginTop:14}}>An eval costs more than this.</Hd>
+        <p style={{fontSize:15.5,color:'var(--text-mid)',maxWidth:'58ch',margin:'12px auto 0',lineHeight:1.6}}>A single 50K evaluation runs $150+ in fees. Blow three chasing it back and that is a year of PayoutPartner. This is the one spend that protects every other one — an investment in the trader, not another lottery ticket.</p>
+        <div style={{display:'inline-flex',alignItems:'center',gap:10,marginTop:22,padding:4,background:'var(--surface2)',borderRadius:'var(--radius-pill)'}}>
+          <button onClick={()=>setYr(false)} style={{fontFamily:'inherit',fontSize:13,fontWeight:600,padding:'7px 16px',border:'none',borderRadius:'var(--radius-pill)',background:!yr?'var(--surface)':'transparent',boxShadow:!yr?'0 0 0 1px var(--border)':'none',color:'var(--text)',cursor:'pointer'}}>Monthly</button>
+          <button onClick={()=>setYr(true)} style={{fontFamily:'inherit',fontSize:13,fontWeight:600,padding:'7px 16px',border:'none',borderRadius:'var(--radius-pill)',background:yr?'var(--surface)':'transparent',boxShadow:yr?'0 0 0 1px var(--border)':'none',color:'var(--text)',cursor:'pointer'}}>Yearly <span style={{color:'var(--accent)'}}>−20%</span></button>
+        </div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:16,marginTop:30,alignItems:'start'}}>{tiers.map(t=><div key={t.id} style={{background:'var(--surface)',border:'1px solid '+(t.best?'var(--accent)':'var(--border)'),borderRadius:'var(--radius-card)',padding:'22px 20px',position:'relative',boxShadow:t.best?'var(--shadow-3)':'none'}}>
+        {t.best&&<div style={{position:'absolute',top:-11,left:20,fontFamily:mono,fontSize:10,fontWeight:700,letterSpacing:'.08em',textTransform:'uppercase',background:'var(--accent)',color:'var(--accent-active-text)',padding:'3px 9px',borderRadius:'var(--radius-chip)'}}>Most popular</div>}
+        <Hd s={19}>{t.name}</Hd><div style={{fontSize:12.5,color:'var(--text-dim)',marginTop:2}}>{t.tag}</div>
+        <div style={{display:'flex',alignItems:'baseline',gap:4,marginTop:14}}><span style={{fontFamily:disp,fontWeight:'var(--display-weight)',fontSize:34}}>${price(t)}</span><span style={{fontSize:13,color:'var(--text-dim)'}}>/mo</span></div>
+        <div style={{fontSize:11.5,color:'var(--text-dim)',minHeight:16}}>{yr?'billed yearly ($'+t.y*12+')':'billed monthly'}</div>
+        <Btn primary={t.best} onClick={()=>go('confirm')} style={{width:'100%',justifyContent:'center',marginTop:14}}>{t.cta}</Btn>
+        <div style={{display:'grid',gap:8,marginTop:16}}>{t.feats.map(f=><div key={f} style={{display:'grid',gridTemplateColumns:'16px 1fr',gap:9,fontSize:13,color:'var(--text-mid)'}}><span style={{color:'var(--accent)'}}>✓</span><span>{f}</span></div>)}</div>
+      </div>)}</div>
+      <div style={{textAlign:'center',marginTop:26}}>
+        <Btn ghost onClick={()=>go('trial')} style={{padding:'12px 24px'}}>Not sure yet? Start a 10-day free trial</Btn>
+        <div style={{fontSize:12,color:'var(--text-dim)',marginTop:10}}>No card for the trial · cancel anytime · your data stays if you upgrade</div>
+      </div>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:16,marginTop:36}}>{[['“The journal that pays for itself in one avoided revenge trade.”','— the point of it'],['“You already spend on evals. Spend a fraction protecting them.”','— investment, not cost'],['“Cheaper than the reset you’ll want after a bad Tuesday.”','— process over P&L']].map(([q,a])=><div key={a} style={{padding:'16px 18px',borderLeft:'3px solid var(--accent)',background:'var(--surface)',borderRadius:'0 var(--radius-tile) var(--radius-tile) 0'}}><div style={{fontSize:14,lineHeight:1.5}}>{q}</div><div style={{fontSize:11.5,color:'var(--text-dim)',marginTop:6,fontFamily:mono}}>{a}</div></div>)}</div>
+      <div style={{textAlign:'center',marginTop:24}}><a onClick={()=>go('account')} style={{cursor:'pointer',fontSize:12.5,color:'var(--text-dim)'}}>← Back</a></div>
+    </Wrap>
+  </div>;
+}
+function Confirm({go,trial}){
+  return <div style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:32,animation:'fade .3s'}}>
+    <div style={{width:460,maxWidth:'100%',textAlign:'center'}}>
+      <div className="maru-pop" style={{display:'inline-block'}}><Maru pnl={200} peak={200} trough={0} height={120}/></div>
+      <Hd s={26} style={{marginTop:18}}>{trial?'Your 10-day trial is on 🎉':'You’re in 🎉'}</Hd>
+      <p style={{fontSize:14.5,color:'var(--text-mid)',lineHeight:1.6,marginTop:10}}>{trial?'Full access for 10 days, no card. Your account is set up and waiting on your desk — we’ll remind you before it ends.':'Plan active. Your first account is added to your desk and the loop starts now. Recovery % begins the day you take your first payout.'}</p>
+      <div style={{background:'var(--surface)',border:'1px solid var(--border)',borderRadius:'var(--radius-card)',padding:'14px 16px',margin:'20px 0',textAlign:'left',fontSize:13}}><div style={{display:'flex',justifyContent:'space-between'}}><span style={{color:'var(--text-mid)'}}>Account added</span><b>Lucid A · 50K · EVAL</b></div><div style={{display:'flex',justifyContent:'space-between',marginTop:6}}><span style={{color:'var(--text-mid)'}}>Status</span><b style={{color:'var(--accent)'}}>{trial?'Trial · 10 days':'Active'}</b></div></div>
+      <Btn primary onClick={()=>go('app')} style={{width:'100%',justifyContent:'center'}}>Enter my desk →</Btn>
+    </div>
+  </div>;
+}
+function App(){
+  const [screen,setScreen]=React.useState((new URLSearchParams(location.search)).get('s')||'landing');
+  const trialRef=React.useRef(false);
+  const go=s=>{if(s==='trial'){trialRef.current=true;setScreen('confirm');window.scrollTo(0,0);return;}if(s==='app'){location.href='Workspace v3.html?skin=maru&mode=light';return;}if(s==='confirm'&&screen==='payment')trialRef.current=false;setScreen(s);window.scrollTo(0,0);};
+  const S={landing:Landing,signup:Signup,primer:Primer,account:FirstAccount,payment:Payment,confirm:Confirm}[screen]||Landing;
+  return <S go={go} trial={trialRef.current}/>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>

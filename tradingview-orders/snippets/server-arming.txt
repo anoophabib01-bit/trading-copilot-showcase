@@ -1,0 +1,24 @@
+// ===== removed from app/server.js =====
+  // ── RECORD HOW THIS SESSION WAS ARMED (2026-09-23) ────────────────────────
+  // TV_ALLOW_LIVE_ORDERS decides four things: whether an order can be placed at
+  // all, whether the app-side stop can close, whether the per-trade stop can
+  // close, and whether the oversize guard can reduce. A server that comes back
+  // from a crash WITHOUT it looks perfectly healthy and can do none of them.
+  //
+  // watchdog.js relaunches through launch.bat, which does not set the flag — so
+  // until now a crash silently disarmed the session. It happened twice on
+  // 2026-09-22 and nobody noticed, because the only symptom is the one thing
+  // that never happens.
+  //
+  // This file is the memory that fixes it: the watchdog reads it before
+  // relaunching and picks launch-live.bat when the session it was watching was
+  // armed. Written here rather than in the watchdog because only THIS process
+  // knows how it was actually started. Path is app/logs — the same directory the
+  // watchdog already keeps its heartbeat in, so there is one place for the
+  // cross-process facts and the watchdog needs no knowledge of DATA_DIR.
+  try {
+    sessionArming.writeArming(LOG_DIR, {
+      liveOrdersEnabled: process.env.TV_ALLOW_LIVE_ORDERS === '1',
+      pid: process.pid,
+    });
+  } catch (e) { console.warn('[arming] could not record session arming:', e.message); }

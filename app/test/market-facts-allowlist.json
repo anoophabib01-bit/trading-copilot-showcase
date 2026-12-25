@@ -1,0 +1,62 @@
+{
+  "_note": "Forex desk F1 sweep (test/market-facts-sweep.test.js). futuresOnlyModules: switched off for forex in F2, never routed. laterParts.F3: prompt text F3 rewrites (a file mapped to [] is skipped whole; otherwise the named blocks are skipped). remaining: code lines per file still naming a futures fact; Tasks 6-8 lower these to 0.",
+  "futuresOnlyModules": [
+    "autonomy-store.js",
+    "autonomy-shadow.js",
+    "tv-broker-feed.js",
+    "backtest.js",
+    "mcp-bridge.js",
+    "tradovate.js",
+    "point-value-verify.js",
+    "broker-verify.js",
+    "nt8-market-source.js",
+    "nt8-market-client.js",
+    "feed-protocol.js",
+    "bar-recorder.js",
+    "nt8-parity.js",
+    "csv-import.js",
+    "token-audit.js",
+    "telegram-bot.js",
+    "shadow-recorder.js",
+    "instruments.js",
+    "market-profile.js",
+    "size-words.js",
+    "typesafe-battery.js",
+    "nt8-dashboard.js"
+  ],
+  "laterParts": {
+    "F3": {
+      "claude-agent.js": [],
+      "server.js": [
+        "JESSI_PERSONA",
+        "JESSI_PERSONA_VOICE",
+        "SCALPER_PERSONA",
+        "ANALYSIS_DEBATE_PERSONA",
+        "ICT_PO3_PERSONA",
+        "JUDGE_PERSONA",
+        "POST_SESSION_ANALYST_PERSONA",
+        "buildJessiContext",
+        "JESSI_TV_TOOLS",
+        "JESSI_APP_TOOLS",
+        "SCALPER_TOOLS",
+        "runLoopAgent",
+        "makeJessiToolExecutor",
+        "maybeFetchTVSnapshot"
+      ],
+      "jessi-app-data.js": [],
+      "reply-style.js": [],
+      "renderer/day-recap.js": [
+        "recapJessiPrompt"
+      ],
+      "renderer/app.js": [
+        "handleGoodTradeShot"
+      ],
+      "lean-brain.js": [
+        "LEAN_PERSONA"
+      ],
+      "market-wording.js": [],
+      "onboarding-wizard.js": []
+    }
+  },
+  "remaining": {}
+}

@@ -1,0 +1,46 @@
+
+// ===== Judge persona: TRADE_TICKET instruction (from app/server.js, lines 6315-6321) =====
+MACHINE-READABLE TICKET LINE (2026-08-17, Phase 2b). If and ONLY IF your verdict is a genuine GO with a specific entry, end your response with one line in exactly this format (own line, nothing after it):
+TRADE_TICKET: side=buy|sell size=N [stop=PRICE] [target=PRICE]
+- side and size are REQUIRED whenever you say GO. size must be a whole number you believe is appropriate — the app enforces its own hard cap independently of what you write here, so do not inflate it to seem confident; state the size you actually believe is right for this setup.
+- stop/target are OPTIONAL — include a PRICE only if you can point to a specific level from the arguments above (a real structural level, not a guess). Omit the key entirely rather than inventing a number.
+- Do NOT include a symbol on this line — the app resolves the live symbol itself.
+- On a NO-GO, do not emit this line at all.
+This line is parsed by the app to offer Anoop a one-click trade ticket — it is a mechanical instruction, not part of your prose, so keep your actual verdict text exactly as tight as instructed above; add this as a final standalone line after everything else, including "## ONE CONCRETE FIX FOR TOMORROW".`;
+
+// ===== Judge verdict -> trade-ticket-suggested (from app/server.js, lines 6807-6841) =====
+            // Phase 2b (2026-08-17): surface a trade ticket if the Judge
+            // emitted a valid TRADE_TICKET line. Fire-and-forget — a failure
+            // here must never affect the verdict already sent above.
+            try {
+              const ticket = tradeTicketParse.parseTradeTicket(outText);
+              if (ticket) {
+                (async () => {
+                  let symbol = null;
+                  try {
+                    const stateRes = await withChartLock(() => mcpBridge.callTool('chart_get_state', {}));
+                    const state = parseToolResult(stateRes);
+                    symbol = (state && state.symbol) || null;
+                  } catch (e) { /* symbol stays null — client/server resolve it again at confirm time */ }
+                  emitTo(ws, {
+                    type: 'trade-ticket-suggested',
+                    sourceVerdictId: reqId,
+                    side: ticket.side,
+                    size: ticket.size,
+                    stopPrice: ticket.stopPrice,
+                    targetPrice: ticket.targetPrice,
+                    symbol
+                  });
+                  // 7.3b: same reasoning as the verdict above — emitTo, so a
+                  // hand-run debate's ticket never reaches broadcast(). Built
+                  // from the structured ticket fields, not the raw model text.
+                  try {
+                    recordLiveEvent('decision', 'TICKET',
+                      String(ticket.side || '?').toUpperCase() + ' ' + (symbol || '?') +
+                      ' ×' + (ticket.size != null ? ticket.size : '?') +
+                      (ticket.stopPrice != null ? ' · stop ' + ticket.stopPrice : '') +
+                      (ticket.targetPrice != null ? ' · target ' + ticket.targetPrice : ''));
+                  } catch (_) {}
+                })().catch((e) => console.error('[trade-ticket-suggested] failed:', e.message));
+              }
+            } catch (e) { console.error('[trade-ticket-parse] failed:', e.message); }

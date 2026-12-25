@@ -1,0 +1,44 @@
+// ===== removed from app/nt8-tool-adapter.js =====
+  async function placeOrder(a) {
+    const root = a.symbol ? rootSymbol(a.symbol) : chart.root;
+    const sendLive = liveOrders && a.dryRun !== true;
+    const instrument = await sourceFor(root).getSymbol();
+    if (a.kind === 'flatten' || a.kind === 'reduce') {
+      if (!sendLive) return { success: false, error: 'live orders are off, so the position was not closed' };
+      const c = await api.closePosition({ instrument, qty: a.qty });
+      return c.ok ? { success: true, submittedLabel: 'close ' + a.qty } : { success: false, error: c.reason || 'close refused by the bridge' };
+    }
+    const requestId = String(a.requestId || crypto.randomUUID());
+    let r;
+    try {
+      r = await api.placeOrder({ requestId, instrument, side: a.side, qty: a.qty, stop: a.stopPrice, target: a.targetPrice, dryRun: !sendLive });
+    } catch (e) {
+      // The reply was lost, which says nothing about the order. Look before calling it failed.
+      const book = await api.orders(acct()).catch(() => ({ orders: [] }));
+      const found = (book.orders || []).find((o) => o.name === 'PP-' + requestId.slice(0, 8));
+      if (found && found.state !== 'Rejected') return { success: true, submittedLabel: `${a.side} ${a.qty}`, orderId: found.order_id, unverified: true };
+      return { success: false, error: 'no reply from the bridge, and no order found. Check ' + P() + ' before trying again: ' + e.message };
+    }
+    if (!r.ok) return { success: false, error: r.reason || 'order refused by the bridge' };
+    // A dry run the caller didn't ask for must never look like a fill.
+    if (!r.submitted && a.dryRun !== true) return { success: false, error: 'dry run: order checked but not sent, because live orders are off' };
+    return { success: true, submittedLabel: `${a.side} ${a.qty}`, orderId: r.order_id || null, dryRun: !r.submitted, stopPrice: a.stopPrice != null ? a.stopPrice : null, targetPrice: a.targetPrice != null ? a.targetPrice : null };
+  }
+
+
+// -----
+    trading_place_market_order: placeOrder,
+    trading_cancel_order: async (a) => {
+      const r = await api.cancelOrder(a.orderId || a.order_id);
+      return r.ok ? { success: true } : { success: false, error: r.reason || 'cancel refused' };
+    },
+
+// -----
+    placeOrder: (o) => call('POST', '/order?' + q({ request_id: o.requestId, instrument: o.instrument, side: o.side, qty: o.qty, stop: o.stop, target: o.target, dry_run: o.dryRun ? 1 : 0 })),
+    closePosition: (o) => call('POST', '/close?' + q({ instrument: o.instrument, qty: o.qty })),
+    cancelOrder: (id) => call('POST', '/cancel?' + q({ order_id: id })),
+
+// -----
+, log = () => {}, liveOrders = false, quoteRetryMs = 1500 }) {
+// -----
+getAccount, log, onAlert, liveOrders: process.env.NT8_ORDERS_LIVE === '1' });

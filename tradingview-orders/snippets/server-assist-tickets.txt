@@ -1,0 +1,171 @@
+
+// ===== armSetup: ASSIST ticket offer and CONTROL unattended submit (from app/server.js, lines 15148-15254) =====
+    // ── ASSIST / CONTROL: offer this setup as an APPROVABLE ticket (2026-09-22) ──
+    // armSetup posted a shadow-ticket CHAT LINE and that was the end of it. The
+    // card with the Confirm button is renderTradeTicketCard, fed by
+    // 'trade-ticket-suggested', and until now the Judge's debate verdict was its
+    // ONLY producer. So ASSIST — "the app decides and shows a ticket; Anoop
+    // approves each one; the app then places it" (autonomy-gate.js) had no way to
+    // show him one: the app decided, and nothing approvable ever appeared.
+    //
+    // This offers the fired setup as that ticket. IT PLACES NOTHING —
+    // handleTradeConfirm is still the ONLY code path that can open a position, and
+    // sizeCap, the day stop, drawdown headroom, the per-trade risk ceiling and the
+    // order gateway all still run there, server-side, at confirm time.
+    //
+    // Nothing is offered unless the active mode may execute AND the playbook
+    // registry says this playbook may ever place an order. That second condition
+    // is what makes the registry's shadowOnly a PROMISE rather than a label:
+    // canExecute() had been called only from its own unit test, so 'recording
+    // only' was drawn by the UI and consulted by nothing. Every playbook ships
+    // shadowOnly:true, so by default this whole block is silent and the app
+    // behaves exactly as before.
+    try {
+      const ticketSymbol = (chartSymbolCache && chartSymbolCache.symbol) || null;
+      const ticketSpec = ticketSymbol ? requireContractSpec(ticketSymbol) : null;
+      const offer = autonomyTicket.decideTicket({
+        rules: getActiveRules(),
+        mode: currentAutonomyMode(),
+        playbook: fields.playbook,
+        plan: plan,
+        symbol: ticketSymbol,
+        setupId: sid,
+        pointValue: ticketSpec ? ticketSpec.pointValue : null,
+        registry: playbookRegistry,
+        autonomyModes: autonomyModes,
+      });
+      if (offer.emit) {
+        broadcast(Object.assign({ type: 'trade-ticket-suggested' }, offer.payload));
+        try {
+          recordLiveEvent('decision', 'TICKET-OFFERED',
+            String(offer.payload.side || '?').toUpperCase() + ' ' + offer.payload.symbol +
+            ' ×' + offer.payload.size + ' · ' + offer.playbook + ' · $' + Math.round(offer.riskUsd) + ' risk');
+        } catch (_) { /* the ledger is best-effort */ }
+
+        // ── CONTROL places it UNATTENDED (2026-09-23) ────────────────────────
+        // Anoop: "i do not want to act. i want the app to act when the setup
+        // arrives and it should place order with stoploss and take profit."
+        // Until this block, the Confirm-button card above was the end of the
+        // road for every setup: CONTROL differed from ASSIST by a badge and
+        // nothing else, because handleTradeConfirm had exactly one caller and
+        // that caller was a click.
+        //
+        // WHAT MAKES THIS SAFE TO HAVE. It decides; it does not place. The
+        // payload goes through handleTradeConfirm — still the ONLY code path
+        // that can open a position — so the dedup guard, the view-only guard,
+        // the day stop, drawdown headroom, the per-trade risk ceiling,
+        // TV_ALLOW_LIVE_ORDERS and order-gateway all still run, unattended, on
+        // the far side of this decision. The same ticket is ALSO broadcast, so
+        // he sees what the app did rather than discovering it in the broker.
+        //
+        // AND IT READS THE GATE, NOT THE MODE. currentAutonomyMode() is the
+        // mode that was ASKED for; evaluateAutonomy() is the mode actually
+        // GRANTED, per playbook. An order that leaves with nobody watching must
+        // answer to the second one — decision locked 2026-09-23.
+        try {
+          const autoDecision = autonomyExec.decideAutoSubmit({
+            offer: offer,
+            gate: evaluateAutonomy(),
+            rules: getActiveRules(),
+            liveOrdersEnabled: process.env.TV_ALLOW_LIVE_ORDERS === '1',
+          });
+          if (autoDecision.submit) {
+            console.log('[autonomy-exec] UNATTENDED SUBMIT — ' + autoDecision.reason);
+            try {
+              recordLiveEvent('decision', 'AUTO-SUBMIT',
+                String(autoDecision.payload.side).toUpperCase() + ' ' + autoDecision.payload.symbol +
+                ' ×' + autoDecision.payload.qty + ' · ' + autoDecision.playbook +
+                ' · $' + Math.round(Number(autoDecision.payload.riskUsd) || 0) + ' risk · no click · CONTROL');
+            } catch (_) { /* the ledger is best-effort */ }
+            // ws = null on purpose: send() is already null-safe, and inventing a
+            // socket for an unattended order would be the beginning of a second
+            // order path. One path, two callers.
+            Promise.resolve(handleTradeConfirm(null, autoDecision.payload))
+              .catch((e) => console.warn('[autonomy-exec] unattended submit threw:', e.message));
+          } else if (autonomyModes.canExecute(currentAutonomyMode())) {
+            // Suppression inside an executing mode is the only one worth
+            // recording — it means the mode wanted to act and something refused,
+            // which is a finding about that something.
+            try {
+              ledgerSignal({
+                event: 'auto-submit-refused', playbook: fields.playbook, tf: fields.tfCode,
+                direction: fields.direction, setupId: sid, reason: autoDecision.reason,
+              });
+            } catch (_) { /* ledger is best-effort */ }
+          }
+        } catch (e) { console.warn('[autonomy-exec] decision failed:', e.message); }
+      } else if (offer.mode && autonomyModes.canExecute(offer.mode)) {
+        // Suppression INSIDE an executing mode is the only one worth recording:
+        // it means the mode wanted to act and something else refused, which is a
+        // finding about that something. In SHADOW/OFF this is the normal path,
+        // and recording it would bury the signal in its own noise.
+        try {
+          ledgerSignal({
+            event: 'ticket-refused', playbook: fields.playbook, tf: fields.tfCode,
+            direction: fields.direction, setupId: sid, reason: offer.reason,
+          });
+        } catch (_) { /* ledger is best-effort */ }
+      }
+    } catch (e) { console.warn('[autonomy-ticket] offer failed:', e.message); }
+
+// ===== You / Partner switch: autonomy-set handler (from app/server.js) =====
+// Handler for the UI toggle. Requesting LIVE never grants it — the gate does,
+// and only when the evidence is there. The request is still RECORDED so the
+// blockers can be shown as a to-do list rather than a flat refusal.
+function handleAutonomySet(msg) {
+  if (!autonomyEnabled()) {
+    console.log('[autonomy] request refused — autonomy is disabled in rules.json (autonomyEnabled:false)');
+    broadcastAutonomy();
+    return;
+  }
+  const requested = autonomyGate.normaliseMode(msg && msg.mode);
+  // 2026-08-29: a mode that is not switched on in rules.json cannot be entered,
+  // even by a hand-crafted WebSocket message. The UI already declines to render
+  // the button, but a disabled button in a browser is a courtesy, not a
+  // guarantee — same reasoning that puts the real trade-confirm enforcement
+  // server-side. The refusal is RECORDED, not silent, so an attempt to enter a
+  // half-built mode leaves a trace.
+  if (requested !== 'off' && !autonomyModes.isModeEnabled(getActiveRules(), requested)) {
+    const reason = `${autonomyModes.label(requested)} is not enabled yet (rules.json autonomyModes.${autonomyModes.CONFIG_KEY[requested]}.enabled=false)`;
+    console.log('[autonomy] request refused — ' + reason);
+    autonomyStore.recordDecision(DATA_DIR, {
+      kind: 'mode-request', requested, effective: currentAutonomyMode(),
+      allowed: false, by: (msg && msg.by) || null, blockers: [reason],
+    });
+    broadcastAutonomy();
+    return;
+  }
+  const prev = autonomyStore.readState(DATA_DIR);
+  autonomyStore.writeState(DATA_DIR, Object.assign({}, prev, {
+    mode: requested,
+    // Cleared on OFF so a stale arming can never be inherited by a later
+    // switch-on that nobody confirmed.
+    armedBy: requested === 'off' ? null : (msg && msg.by) || null,
+    armedAt: requested === 'off' ? null : new Date().toISOString(),
+  }));
+
+  const a = evaluateAutonomy();
+  // 2026-10-01: a shadow-day counter used to be incremented here, because
+  // SHADOW was a mode and 20 consecutive shadow days were one of CONTROL's
+  // evidence requirements. Both are gone. The stored count stays on disk as a
+  // historical fact about a retired mode, but nothing increments it and
+  // nothing gates on it, so incrementing here would be maintaining a number
+  // with no reader.
+
+  // Every request is recorded, granted or refused. The refusals are the more
+  // interesting half of the record.
+  autonomyStore.recordDecision(DATA_DIR, {
+    kind: 'mode-request',
+    requested,
+    effective: a.result.effectiveMode,
+    allowed: a.result.allowed,
+    by: (msg && msg.by) || null,
+    blockers: a.result.blockers,
+  });
+
+  console.log('[autonomy] requested=' + requested + ' effective=' + a.result.effectiveMode +
+              (a.result.blockers.length ? ' blockers: ' + a.result.blockers.join('; ') : ''));
+  try { telegramBot.notify('ASSIST: ' + a.badge.text + ' - ' + a.result.summary); } catch (e) {}
+  broadcastAutonomy();
+}
+      case 'autonomy-set': { handleAutonomySet(msg); break; }

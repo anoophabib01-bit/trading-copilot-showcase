@@ -1,0 +1,543 @@
+
+// ===== removed (from app/server.js) =====
+      case 'trade-confirm-request': handleTradeConfirm(ws, msg); break;
+
+
+// ===== Confirm flow: header and double-submit guard state (from app/server.js) =====
+// ── Phase 2b: trade confirm/execute (2026-08-17) ────────────────────────────
+// See PHASE2_SEMI_AUTONOMOUS_SPEC.md. Enforcement lives HERE, server-side —
+// a disabled Confirm button in the browser is a courtesy, not a guarantee;
+// this is the only place that can actually call trading_place_market_order,
+// and it re-checks independently every time regardless of what the client
+// already believes.
+//
+// Double-submit guard (Eng review's top-flagged bug, 2026-08-17): the
+// requestId-seen check and the mark-as-seen write happen SYNCHRONOUSLY,
+// before any `await` — Node's single-threaded event loop means there is no
+// interleaving window in which two near-simultaneous trade-confirm-request
+// messages could both pass the check. Logic extracted to trade-confirm-dedup.js
+// so it's unit-tested including a simulated race, not just inline logic
+// nobody can exercise without a live WS connection.
+const tradeConfirmDedupState = tradeConfirmDedup.createDedupState();
+const TRADE_CONFIRM_DEDUP_WINDOW_MS = 30 * 60 * 1000; // 30 min — well past any plausible legitimate retry
+
+// 2026-08-23 (7.3): every rejection used to be its own bare `send(ws, ...)`,
+// six of them, so a block reached exactly one socket and nothing else — no
+// durable record beyond a console.log that crash-logger prunes at 14 days, and
+// no way for any live surface to show it. That made "show me every time the
+// system said no" unanswerable, which was the whole reason the live-surface
+// work started. One helper now owns the reply AND the recording, so a future
+// rejection branch cannot forget to record: the only way to reject is to call
+// this. Behaviour of the order path itself is unchanged — same message, same
+// socket, same early return.
+
+// ===== AI gate shadow, placeMarketOrder, rejectTicket, bracketlessFallbackAllowed, handleTradeConfirm (from app/server.js) =====
+// ── The AI entry gate, in SHADOW (2026-10-01) ────────────────────────────────
+// ai-decision-gate.js was built and tested in September and wired to nothing.
+// Rather than leave an AI gate in front of entries dormant (it reads as a
+// protection that exists) or switch it on with no evidence (a behaviour change
+// on a live-money account), it runs here in shadow: it records the
+// decision-time state for every ENTRY and affects nothing.
+//
+// Deliberately NOT inside order-gateway.decideOrder() — that function is pure
+// and is the one answer to "may this order go out?". Observation belongs beside
+// the decision, never inside it.
+//
+// No provider call happens here. See ai-decision-gate-shadow.js rule 2: the
+// scoring is an offline replay against the state this captures, because the
+// state at fire time is the only part that cannot be recovered afterwards.
+function aiGateShadowSettings() {
+  try {
+    const r = getActiveRules() || {};
+    const cfg = r.aiDecisionGate || {};
+    // OFF unless rules.json says otherwise, like every gate in this app.
+    return {
+      mode: cfg.shadow === true ? aiGateShadow.MODE.SHADOW : aiGateShadow.MODE.OFF,
+      floor: cfg.floor != null ? Number(cfg.floor) : 0.5,
+    };
+  } catch (_) { return { mode: aiGateShadow.MODE.OFF }; }
+}
+
+// Returns nothing on purpose. A caller that cannot read a result cannot act on
+// one, which is what makes this structurally unable to change an order.
+function observeAiGateShadow(intent, ctx, gatewayDecision) {
+  try {
+    const rec = aiGateShadow.observe(intent, ctx || {}, gatewayDecision, aiGateShadowSettings());
+    if (!rec) return;
+    aiGateShadowStore.append(DATA_DIR, dayRollup.tradingDayKey(Date.now()), rec);
+    console.log('[ai-gate-shadow] ' + aiGateShadow.describeShadow(rec));
+  } catch (e) {
+    // A research ledger must never be able to break an order path.
+    console.warn('[ai-gate-shadow] observe failed (no effect on the order):', e.message);
+  }
+}
+
+// ── T1.3: the ONLY function that may place a market order ──────────────────
+// Three call sites used to reach the broker tool directly, each with its own
+// idea of what was allowed. Everything now routes through one decision (see
+// order-gateway.js), so a new order path cannot be added without passing it.
+//
+// `kind` matters: 'reduce'/'flatten' lower risk and are never blocked by the
+// trading rules — blocking a flatten because the day-stop tripped would trap a
+// losing position open. 'open' takes on risk and is fully gated.
+//
+// It CANNOT prevent an order typed straight into TradingView. That is stated in
+// order-gateway.preventsManualOrders and must never be implied otherwise.
+async function placeMarketOrder(intent, opts) {
+  const o = opts || {};
+  const decision = orderGateway.decideOrder(intent, {
+    liveOrdersEnabled: process.env.TV_ALLOW_LIVE_ORDERS === '1',
+    brokerReady: !!(mcpBridge.ready && mcpBridge.tvConnected),
+    guard: o.guard || null,
+  });
+  observeAiGateShadow(intent, o.gateContext || null, decision);
+  if (!decision.allowed) {
+    console.log('[order-gateway] REFUSED ' + decision.kind + ' ' + intent.side + ' ' + intent.qty
+      + ' ' + intent.symbol + ': ' + decision.reason);
+    try { recordLiveEvent('block', 'BLOCK', decision.reason); } catch (_) {}
+    return { ok: false, refused: true, reason: decision.reason, decision };
+  }
+  // 2026-11-10 audit: opening orders now carry the stop/target the gate priced,
+  // and an opening order without a stop is refused instead of going out naked.
+  const built = orderGateway.marketOrderArgs(intent, decision);
+  if (!built.ok) {
+    console.log('[order-gateway] REFUSED ' + decision.kind + ' ' + intent.side + ' ' + intent.qty
+      + ' ' + intent.symbol + ': ' + built.reason);
+    try { recordLiveEvent('block', 'BLOCK', built.reason); } catch (_) {}
+    return { ok: false, refused: true, reason: built.reason, decision };
+  }
+  try {
+    const raw = await withBrokerLock(() => mcpBridge.callTool('trading_place_market_order', built.args));
+    const result = parseToolResult(raw);
+    const ok = !!(result && result.success);
+    console.log('[order-gateway] ' + decision.kind.toUpperCase() + ' ' + intent.side + ' ' + intent.qty
+      + ' ' + intent.symbol + ': ' + (ok ? 'SUBMITTED' : 'FAILED'));
+    return { ok, refused: false, result, raw, decision };
+  } catch (e) {
+    console.warn('[order-gateway] order threw:', e.message);
+    return { ok: false, refused: false, error: e.message, decision };
+  }
+}
+
+function rejectTicket(ws, requestId, reason) {
+  send(ws, { type: 'trade-confirm-rejected', requestId: requestId || null, reason });
+  // Never let bookkeeping break the refusal — the refusal is the safety
+  // behaviour, the record is a convenience.
+  try { recordLiveEvent('block', 'BLOCK', reason); } catch (_) {}
+}
+
+// ── May an order go out WITHOUT a broker-side bracket? (2026-09-22) ─────────
+//
+// THE PROBLEM THIS ANSWERS. tradingview-mcp offers two order paths: a full
+// order ticket (which can attach SL/TP) and the buy/sell widget (which cannot).
+// On this build only the WIDGET exists — probeOrderEntry reports
+// ticketSideControl:0, path:'widget', and ui_open_panel('trading') cannot mount
+// the ticket ('Button not found for panel: trading'). G29 then refuses any
+// order that asks for a stop on the widget path, on the correct principle of
+// never placing a naked position. Because handleTradeConfirm ALWAYS asks for a
+// stop — it needs one to price the risk at all — it could therefore NEVER
+// submit on this build. Verified live: the order was refused with 'no order
+// ticket is mounted', after the quote-envelope fix had already let it past the
+// risk gate.
+//
+// AND THE APP WAS ALREADY BUILT FOR THIS. rules.json's autoProtection block
+// says the app watches the live position and flattens it at the per-trade stop
+// and target *because a broker-side bracket has no route on this build*.
+// position-protection.js enforces exactly that, and enforcePositionProtection
+// places real closing orders when canAct. So the order path was demanding a
+// bracket the rest of the design already assumed could not exist.
+//
+// THE SAFETY GATE. This returns true ONLY when app-side protection is genuinely
+// armed AND resolves to a real positive stop for the CURRENT stage. That check
+// is deliberately re-run here rather than trusted from config: if autoProtection
+// is disabled, or its eval/funded block has no stopLossUsd, the answer is NO and
+// the order is refused exactly as before. A fallback that could fire with no
+// stop behind it would be worse than the refusal it replaces.
+function bracketlessFallbackAllowed() {
+  try {
+    const rules = getActiveRules();
+    const ap = rules && rules.autoProtection;
+    if (!ap || ap.enabled !== true) return false;
+    const band = positionProtection.resolveAutoProtection(ap, currentMode);
+    if (!band || band.enabled === false) return false;
+    const stop = Number(band.stopLossUsd);
+    return Number.isFinite(stop) && stop > 0;
+  } catch (e) {
+    // Never fail open: an unreadable band is not a licence to trade naked.
+    return false;
+  }
+}
+
+async function handleTradeConfirm(ws, msg) {
+  const requestId = msg && msg.requestId;
+  if (!marketProfile.profile().features.autonomy) { rejectTicket(ws, requestId, 'autonomy is not on this desk'); return; } // F1: futures-only feature switch
+  const { sourceVerdictId, side, symbol, qty, stopPrice, targetPrice } = msg || {};
+
+  const dedup = tradeConfirmDedup.checkAndMark(tradeConfirmDedupState, requestId, sourceVerdictId, Date.now(), TRADE_CONFIRM_DEDUP_WINDOW_MS);
+  if (!dedup.ok) {
+    rejectTicket(ws, requestId, dedup.reason);
+    return;
+  }
+
+  // ── VIEW-ONLY GUARD (2026-09-19) ──────────────────────────────────────────
+  // A breached account is closed to trading in the UI: the picker marks it
+  // view-only and every renderer write path refuses. This is the same rule at
+  // the ONE place an order can actually leave the app. The firm has closed the
+  // account anyway, so this is defence in depth rather than the only wall — but
+  // an app that would happily fire a ticket at a dead account is one stale slot
+  // flag away from doing something surprising with live money.
+  try {
+    const cfg = loadConfig() || {};
+    const slots = Array.isArray(cfg.acctSlots) ? cfg.acctSlots : [];
+    const active = slots.filter(function (s) { return s && s.id === cfg.activeSlotId; })[0];
+    if (active && active.retired) {
+      rejectTicket(ws, requestId, 'the open account "' + (active.name || active.id)
+        + '" is marked BREACHED — it is view-only. Start a new account before placing orders.');
+      return;
+    }
+  } catch (e) { /* a config read failure must not block the normal order path */ }
+
+  try {
+    if (process.env.TV_ALLOW_LIVE_ORDERS !== '1') {
+      rejectTicket(ws, requestId, 'This is not available yet.');
+      return;
+    }
+    if (!mcpBridge.ready || !mcpBridge.tvConnected) {
+      rejectTicket(ws, requestId, 'TradingView is not connected');
+      return;
+    }
+
+    const sideNorm = String(side || '').toLowerCase();
+    const qtyNum = Number(qty);
+    if (sideNorm !== 'buy' && sideNorm !== 'sell') {
+      rejectTicket(ws, requestId, `invalid side: ${side}`);
+      return;
+    }
+    if (!Number.isFinite(qtyNum) || qtyNum <= 0 || Math.floor(qtyNum) !== qtyNum) {
+      rejectTicket(ws, requestId, `invalid size: ${qty}`);
+      return;
+    }
+
+    // NO OVERRIDE — the one rules check that gates real execution. Reuses the
+    // same pure logic the manual/live-feed guardrail already enforces
+    // (tv-broker-feed.js's `trades` shape), extended in trade-confirm-rules.js.
+    const rules = getActiveRules();
+    // T4.1 (2026-09-04): the 5th argument is what makes the drawdown headroom
+    // gate live. Without it checkTradeAllowed skipped that block entirely — the
+    // gate was written, tested, and did nothing on the only path that places
+    // real orders. currentAccountRisk() returns null when the balance or floor
+    // cannot be read, and the gate then skips as before rather than guessing.
+    const accountRisk = currentAccountRisk();
+    // G9: price the stop distance against the per-trade cap BEFORE the order.
+    // quote_get is a READ, fetched OUTSIDE withChartLock (the one critical
+    // section that must not lengthen around a read); pointValue resolves from the
+    // contracts block; riskCapUsd is the tighter of {mode cap, perTradeMaxLoss}.
+    // A stopless or unpricable ticket is refused by checkTradeAllowed, not guessed.
+    let lastPrice = null;
+    try {
+      // mcpQuote, not the raw envelope. callTool returns
+      // {content:[{type:'text',text:'{"last":30780,...}'}]}, so `q.lastPrice`
+      // and `q.last` were BOTH undefined and lastPrice stayed null on EVERY
+      // call — which made checkTradeAllowed refuse every order with 'cannot
+      // price stop risk (missing entry price / point value / cap)'. The app
+      // could not open a position at all, and nothing errored: it simply always
+      // said no. Found 2026-09-22 by placing a real test trade. Every other
+      // quote_get call site here unwraps the envelope; this one, on the ONLY
+      // path that opens a position, did not.
+      await chartHome();
+      const rawQuote = await mcpBridge.callTool('quote_get', {});
+      lastPrice = mcpQuote.lastPriceFromToolResult(rawQuote);
+    } catch (e) { /* lastPrice stays null → refused, not guessed */ }
+    // Item 3 (NEXT-STEPS 1.3): a ticket proposed more than 60s ago, or whose
+    // price has moved away, is stale — reject so the trader re-stamps, re-sizes
+    // and re-checks at the current price.
+    if (msg && msg.proposedAtMs != null) {
+      try {
+        const _cg = rules.confirmGate || {};
+        const _maxMove = (_cg.maxMovePoints || {})[require('./instruments').contractRoot(symbol || chartSymbolCache.symbol)] || null;
+        const _fresh = require('./confirm-expiry').confirmStillValid({
+          proposedAtMs: Number(msg.proposedAtMs), proposedPrice: msg.proposedPrice != null ? Number(msg.proposedPrice) : null,
+          nowMs: Date.now(), currentPrice: lastPrice, maxMovePoints: _maxMove,
+        });
+        if (!_fresh.valid) {
+          console.log('[trade-confirm] STALE requestId=' + requestId + ': ' + _fresh.reason);
+          rejectTicket(ws, requestId, (_fresh.reason || 'confirm expired') + ' — re-stamp, re-size and re-check');
+          return;
+        }
+      } catch (e) {}
+    }
+    const _riskCap = autonomyModes.riskCapUsd(rules, currentAutonomyMode());
+    const _pvSpec = requireContractSpec(symbol || chartSymbolCache.symbol);
+    const _riskParam = {
+      side: sideNorm,
+      stopPrice: stopPrice != null ? Number(stopPrice) : null,
+      lastPrice,
+      pointValue: _pvSpec ? _pvSpec.pointValue : null,
+      riskCapUsd: _riskCap,
+    };
+    // Tier gate. At the default tier ('local') applyTier returns this verdict
+    // UNCHANGED, field for field -- proven in app/test/tier.test.js. Only a
+    // licence.json that explicitly says "free" turns a refusal into advice.
+    const check = tier.applyTier(tradeConfirmRules.checkTradeAllowed(rules, currentMode, tvBrokerFeedState.trades, qtyNum, accountRisk, _riskParam), activeTier);
+    if (check.wouldBlock) {
+      console.log('[trade-confirm] free-tier advisory (trade NOT blocked): ' + check.blockedReason);
+    }
+    if (!check.allowed) {
+      console.log(`[trade-confirm] BLOCKED requestId=${requestId}: ${check.reason}`);
+      rejectTicket(ws, requestId, check.reason);
+      return;
+    }
+    // Item 2/3 (NEXT-STEPS 1.2, 2026-10-29): enforce the NINE-check verdict at
+    // the gate, not just in the UI. skipCore so the size-cap and trades/day
+    // checks are NOT double-implemented — trade-confirm-rules already ran them
+    // above (single authority for those). This only adds the checks it does NOT
+    // cover: daily-stop remaining, cushion remaining, scaling tier, 15-min
+    // break (all BLOCK), and session/news/reward:risk (WARN).
+    try {
+      const ev2 = rules.eval || {};
+      const istToday2 = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+      const slot2 = activeSlotId();
+      let dailyNets2 = [];
+      if (slot2) {
+        try {
+          const ledger2 = dataLoad('balance_ledger__' + slot2) || {};
+          dailyNets2 = Object.keys(ledger2).filter((d) => d !== istToday2).sort().map((d) => Number(ledger2[d] && ledger2[d].net) || 0);
+        } catch (e) {}
+      }
+      const liveBalance2 = (accountRisk && accountRisk.balance != null) ? accountRisk.balance
+        : (typeof ppTrustedBrokerBalance() === 'number' && isFinite(ppTrustedBrokerBalance()) ? ppTrustedBrokerBalance() : null);
+      const trades2 = Array.isArray(tvBrokerFeedState.trades) ? tvBrokerFeedState.trades : [];
+      const todayRealizedPnL2 = trades2.reduce((a, t) => a + (Number(t && t.pnl) || 0), 0);
+      let lastLossAtMs2 = null;
+      for (let i = trades2.length - 1; i >= 0; i--) { if (Number(trades2[i] && trades2[i].pnl) < 0) { lastLossAtMs2 = Number(trades2[i].at || 0) || null; break; } }
+      let newsWindows2 = [];
+      try { const ns2 = computeNewsStatus(); if (ns2 && ns2.active) newsWindows2 = [{ startMs: ns2.active.start, endMs: ns2.active.end }]; } catch (e) {}
+      const riskVerdict = require('./prop-risk-check').checkTicket({
+        ticket: { symbol: symbol || chartSymbolCache.symbol, side: sideNorm, entry: lastPrice, stop: stopPrice != null ? Number(stopPrice) : null, target: targetPrice != null ? Number(targetPrice) : null, size: qtyNum },
+        rules,
+        account: { stage: currentMode, start: Number(ev2.start), maxDrawdown: Number(ev2.maxDrawdown), floorLocksAt: ev2.floorLocksAt != null ? Number(ev2.floorLocksAt) : null, floorOverride: accountFloorOverride(), dailyNets: dailyNets2, liveBalance: liveBalance2, todayRealizedPnL: todayRealizedPnL2, profitEOD: null },
+        today: { tradeCount: trades2.length, lastLossAtMs: lastLossAtMs2 },
+        nowMs: Date.now(),
+        newsWindows: newsWindows2,
+        skipCore: true,
+      });
+      if (riskVerdict.verdict === 'BLOCK') {
+        console.log('[trade-confirm] RISK-CHECK BLOCKED requestId=' + requestId + ': ' + riskVerdict.reason);
+        rejectTicket(ws, requestId, riskVerdict.reason);
+        return;
+      }
+    } catch (e) {
+      console.log('[trade-confirm] RISK-CHECK ERROR requestId=' + requestId + ' (fail-closed): ' + (e && e.message));
+      rejectTicket(ws, requestId, 'risk check could not be evaluated — order refused');
+      return;
+    }
+
+    // T1.3 (2026-09-04): the same refusal decision every other order path takes.
+    // The call below is not routed through placeMarketOrder() on purpose — it
+    // sits inside withChartLock, deliberately avoids withBrokerLock (see the
+    // comment at the order call), and carries a stop/target bracket the
+    // gateway's intent shape does not model. Rerouting it would change locking
+    // on the one path that opens real risk. Taking the DECISION here keeps
+    // order-gateway.js the single answer to "may this order go out?" while
+    // leaving the mechanics that were argued for in place.
+    const gwDecision = orderGateway.decideOrder(
+      { kind: 'open', side: sideNorm, qty: qtyNum, symbol: symbol || 'unknown' },
+      {
+        liveOrdersEnabled: process.env.TV_ALLOW_LIVE_ORDERS === '1',
+        brokerReady: !!(mcpBridge.ready && mcpBridge.tvConnected),
+        guard: check,
+      }
+    );
+    observeAiGateShadow(
+      { kind: 'open', side: sideNorm, qty: qtyNum, symbol: symbol || 'unknown' },
+      { budget: { dayPnl: (check && check.dayPnl), losingStreak: (check && check.losingStreak), tradesToday: (check && check.tradesToday) } },
+      gwDecision
+    );
+    if (!gwDecision.allowed) {
+      console.log(`[order-gateway] REFUSED open ${sideNorm} ${qtyNum}: ${gwDecision.reason}`);
+      rejectTicket(ws, requestId, gwDecision.reason);
+      return;
+    }
+
+    // Consumed BEFORE the order call, not after — deliberate. If the order
+    // attempt below fails (network blip, DOM timing), this verdict/ticket
+    // can no longer be retried; Anoop needs a fresh debate call for a new
+    // one. That's a usability cost, but the alternative (leaving the verdict
+    // reusable until a confirmed success) reopens exactly the stale-ticket
+    // replay window the Eng review flagged — failing toward "can't retry
+    // easily" is the safe direction here, matching the no-override philosophy.
+    tradeConfirmDedup.consumeVerdict(tradeConfirmDedupState, sourceVerdictId);
+
+    // Resolve the live symbol server-side — the client/Judge never gets to
+    // decide what symbol actually gets submitted (see trade-ticket-parse.js's
+    // header comment on why symbol is deliberately never parsed from the
+    // verdict text).
+
+    // Symbol resolution AND order placement run inside ONE withChartLock call
+    // (not two separate ones) — otherwise something else queued on the same
+    // lock (a chart/symbol switch) could interleave in the gap between "read
+    // the symbol" and "place the order", letting the symbol go stale in that
+    // split second. One lock call = one atomic unit.
+    //
+    // 2026-08-19: deliberately stays on withChartLock, NOT the new
+    // withBrokerLock the broker-feed poll moved to — this is the one
+    // broker-adjacent operation that genuinely needs serialization against
+    // chart/SYMBOL switches specifically (PO3's secondary-symbol watch calls
+    // chart_set_symbol; an interleaving switch here could place an order on
+    // the wrong instrument, a correctness risk that outweighs the latency
+    // cost). The broker poll itself is a simple read in a different DOM
+    // region (positions/orders tables, not the order ticket) — safe to let
+    // it interleave with this, and doing so is what actually fixes the
+    // "poll queued for minutes behind chart monitors" latency bug found live
+    // today.
+    tvOrderPlacementInFlight = true;
+    const raw = await withChartLock(async () => {
+      let resolvedSymbol = symbol || null;
+      try {
+        const stateRes = await mcpBridge.callTool('chart_get_state', {});
+        const state = parseToolResult(stateRes);
+        if (state && state.symbol) resolvedSymbol = state.symbol;
+      } catch (e) { /* fall back to client-supplied symbol, if any */ }
+
+      const baseArgs = { side: sideNorm, qty: qtyNum, symbol: resolvedSymbol };
+      const orderArgs = Object.assign({ requestId: msg && msg.requestId }, baseArgs);
+      if (stopPrice != null) orderArgs.stopPrice = Number(stopPrice);
+      if (targetPrice != null) orderArgs.targetPrice = Number(targetPrice);
+
+      let orderRaw = await mcpBridge.callTool('trading_place_market_order', orderArgs);
+      let bracketOmitted = false;
+
+      // ── ONE RETRY WITHOUT THE BRACKET, AND ONLY UNDER A REAL STOP ───────
+      // The first attempt always carries the bracket, so the ticket path is
+      // still preferred wherever it exists. This fires only on the SPECIFIC
+      // 'no order ticket is mounted' refusal, and only when
+      // bracketlessFallbackAllowed() has confirmed that app-side protection is
+      // armed with a positive stop — see that function for the reasoning.
+      const firstAttempt = parseToolResult(orderRaw);
+      const noTicketRefusal = firstAttempt && firstAttempt.success === false
+        && /no order ticket is mounted/i.test(String(firstAttempt.error || ''));
+      if (noTicketRefusal) {
+        if (!bracketlessFallbackAllowed()) {
+          return { orderRaw, resolvedSymbol, bracketOmitted: false, noTicketUnprotected: true };
+        }
+        console.log('[trade-confirm] no order ticket on this build — retrying WITHOUT a broker bracket;'
+          + ' app-side protection is armed and is the only stop on this position');
+        orderRaw = await mcpBridge.callTool('trading_place_market_order', baseArgs);
+        bracketOmitted = true;
+      }
+      return { orderRaw, resolvedSymbol, bracketOmitted };
+    }).finally(() => { tvOrderPlacementInFlight = false; });
+    const result = parseToolResult(raw.orderRaw);
+    const resolvedSymbol = raw.resolvedSymbol;
+    const bracketOmitted = raw.bracketOmitted === true;
+
+    // A naked position at the broker is a materially different thing from a
+    // bracketed one, and the difference is that its only stop lives in THIS
+    // process. It is refused outright when protection is not armed, and it is
+    // announced loudly when it is — never a silent downgrade.
+    if (raw.noTicketUnprotected === true) {
+      rejectTicket(ws, requestId,
+        'this build has no order ticket, so no stop can be attached, and app-side protection is'
+        + ' not armed with a positive stop — refusing rather than placing a naked position.');
+      return;
+    }
+
+    // Durable log BEFORE attempting to notify the client (Eng review: a
+    // dropped WS connection right after a real fill would otherwise leave no
+    // record at all that an order was placed). console.log is mirrored to
+    // disk by crash-logger.js's installConsoleMirror, loaded first in this
+    // file specifically so nothing can log before that mirror is active.
+    console.log(`[trade-confirm] ORDER ${result && result.success ? 'SUBMITTED' : 'FAILED'} requestId=${requestId} side=${sideNorm} qty=${qtyNum} symbol=${resolvedSymbol} stop=${stopPrice != null ? stopPrice : 'none'} target=${targetPrice != null ? targetPrice : 'none'} result=${JSON.stringify(result)}`);
+
+    // Record what the app actually SENT, so the fold can later tell an
+    // app-placed trade from one Anoop clicked. Without this the two are
+    // indistinguishable at the broker, and every app trade lands in the human
+    // stream — which is exactly what happened on 2026-09-22. See order-origin.js.
+    if (result && result.success !== false) {
+      try {
+        autonomyStore.recordPlacedOrder(DATA_DIR, {
+          side: sideNorm, qty: qtyNum, symbol: resolvedSymbol || symbol || null,
+          requestId: requestId, sourceVerdictId: sourceVerdictId || null,
+          bracketOmitted: bracketOmitted,
+          // The PLAN is carried even when the bracket was omitted, because the
+          // stop is what makes the trade measurable in R later. Without it an
+          // app-placed trade can only ever be counted, never scored.
+          stopPrice: stopPrice != null ? Number(stopPrice) : null,
+          targetPrice: targetPrice != null ? Number(targetPrice) : null,
+        });
+      } catch (e) { /* never break the order path for bookkeeping */ }
+    }
+
+    if (!result || result.success === false) {
+      send(ws, { type: 'trade-confirm-result', requestId, success: false, error: (result && result.error) || 'order placement failed' });
+      // 7.3b: an order that was ATTEMPTED against the live account and failed
+      // is at least as worth recording as one that was refused before trying.
+      try { recordLiveEvent('decision', 'ORDER FAILED', (result && result.error) || 'order placement failed'); } catch (_) {}
+      return;
+    }
+    // 2026-08-19: placeMarketOrder() started returning verified/verifyDetail
+    // (its own post-submit getPositions()/getOrders() readback, see
+    // trading.js) but this response never forwarded them — a caller reading
+    // trade-confirm-result had success:true with no way to tell an actually-
+    // confirmed fill apart from an unconfirmed submit. Surfacing both now so
+    // the UI/user isn't presented a plain "success" when the order's real
+    // state is still unconfirmed.
+    send(ws, { type: 'trade-confirm-result', requestId, success: true, bracketOmitted, appSideProtected: bracketOmitted, submittedLabel: result.submittedLabel, stopPrice: result.stopPrice, targetPrice: result.targetPrice, verified: result.verified, verifyDetail: result.verifyDetail });
+    // 7.3b: a REAL ORDER on the live account — the single most consequential
+    // event this process produces, and until now it reached one socket and a
+    // console.log that crash-logger prunes at 14 days. `verified === false`
+    // means the click fired but the readback found neither a matching position
+    // nor a Working/Filled order, so it must NOT be shown the same as a
+    // confirmed fill (same distinction the UI already draws).
+    try {
+      recordLiveEvent('decision',
+        result.verified === false ? 'ORDER UNCONFIRMED' : 'ORDER',
+        String(result.submittedLabel || (sideNorm + ' ' + resolvedSymbol + ' ×' + qtyNum)) +
+        (result.verified === false ? ' — not confirmed against broker' : ''));
+    } catch (_) {}
+  } catch (e) {
+    console.error(`[trade-confirm] requestId=${requestId} uncaught error:`, e.message);
+    send(ws, { type: 'trade-confirm-result', requestId, success: false, error: e.message || 'unexpected error' });
+    try { recordLiveEvent('decision', 'ORDER ERROR', e.message || 'unexpected error'); } catch (_) {}
+  }
+}
+
+// ===== trade-confirm shadow log (what the Confirm check would decide) (from app/server.js, lines 17636-17652) =====
+    // Phase 2a shadow-mode (2026-08-17, see PHASE2_SEMI_AUTONOMOUS_SPEC.md):
+    // logs what the trade-confirm rule-check WOULD decide for a hypothetical
+    // next trade at rules.json's sizeCap, against real live-feed state, every
+    // poll. Nothing reads this decision, nothing calls placeMarketOrder with
+    // it — purely observational, so its behavior can be validated against a
+    // real trading day before Phase 2b ever wires it to anything that acts.
+    try {
+      const activeRules = getActiveRules();
+      const shadowQty = tradeConfirmRules.shadowTradeSize(activeRules, tvBrokerFeedState.trades, userRulebook.isNotSet(activeRules, 'sizeCap'));
+      const shadowRaw = tradeConfirmRules.checkTradeAllowed(activeRules, currentMode, tvBrokerFeedState.trades, shadowQty);
+      const shadowCheck = tier.applyTier(shadowRaw, activeTier);
+      // X28: one line when the answer changes, not one every poll (2,011 identical lines in the G5 soak).
+      const shadowLine = shadowRaw.allowed === false ? `[trade-confirm-shadow] would BLOCK a ${shadowQty}-size trade right now: ${shadowCheck.reason}` : null;
+      if (shadowLine && shadowLine !== global.__lastShadowLine) console.log(shadowLine);
+      global.__lastShadowLine = shadowLine;
+    } catch (e) {
+      console.warn('[trade-confirm-shadow] evaluation failed:', e.message);
+
+// ===== boot order-entry probe (from app/server.js) =====
+  // Order-path announcement (2026-09-23): say out loud, at boot, whether this
+  // session's orders will be naked. The fact is load-bearing for risk and used
+  // to live only in code comments — a boot log line is what makes it reviewable
+  // after the fact. Read-only probe; opens nothing, clicks nothing.
+  // X35 (2026-11-19): not on a cloud desk. It can never place an order (handleTradeConfirm refuses, X4), and the
+  // probe is a TradingView panel read that NinjaTrader answers as "skipped" — so it only ever printed
+  // "order entry: unknown (ticket undefined, place undefined)".
+  if (CLOUD_DESK) {
+    console.log('[order-path] no order path on a cloud desk — it reads the account and never places an order.');
+  } else {
+    try {
+      mcpBridge.callTool('trading_probe_order_entry', {}).then(function (raw) {
+        const p = parseToolResult(raw) || {};
+        console.log('[order-path] ' + (p.path === 'widget'
+          ? 'orders will be placed NAKED (buy/sell widget only, no ticket) — protection is app-side; no broker bracket is attached'
+          : 'order entry: ' + String(p.path || 'unknown') + ' (ticket ' + p.ticketSideControl + ', place ' + p.placeButton + ')'));
+      }).catch(function () { /* advisory */ });
+    } catch (e) { /* advisory */ }
+  }

@@ -1,0 +1,10 @@
+
+// ===== removed (from app/server.js) =====
+      case 'order-cancel': {
+        if (process.env.TV_ALLOW_LIVE_ORDERS !== '1') { send(ws, { type: 'order-cancel-result', ok: false, reason: 'This is not available yet.' }); break; }
+        mcpBridge.callTool('trading_cancel_order', { orderId: String(msg.orderId || '') })
+          .then((r) => send(ws, { type: 'order-cancel-result', ok: true, read: parseToolResult(r) }))
+          .catch((err) => send(ws, { type: 'order-cancel-result', ok: false, reason: err && err.message }));
+        break;
+      }
+

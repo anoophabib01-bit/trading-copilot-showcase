@@ -1,0 +1,66 @@
+
+// ===== handlePanelOrderRequest (order from the panel) (from app/server.js, lines 18662-18692) =====
+// ── ORDER FROM THE PANEL, WITH STOP AND TARGET (2026-09-23) ─────────────────
+// Anoop: "there should be an option to place order from here when I ask you to
+// with stoploss and take profit." This does NOT place anything: it validates
+// the request and surfaces the SAME confirm-gated ticket the Judge's GO uses —
+// handleTradeConfirm remains the only code that can open a position, and
+// sizeCap / day stop / drawdown / risk ceilings all still run there at confirm
+// time. A panel order is therefore a suggestion with a Confirm button, exactly
+// like every other ticket.
+function handlePanelOrderRequest(msg) {
+  if (CLOUD_DESK) return { ok: false, reason: 'this desk gives chart context only; orders are placed in ' + SW.platformName() }; // X4 Paddle
+  if (marketProfile.profile().market === 'forex') return { ok: false, reason: 'this desk is read-only: orders are placed in ' + SW.platformName() }; // F2: the forex desk never trades (design §2.7)
+  const rules = getActiveRules();
+  const side = String(msg && msg.side || '').toLowerCase();
+  if (side !== 'buy' && side !== 'sell') return { ok: false, reason: 'side must be buy or sell' };
+  const size = Number(msg && msg.size);
+  if (!Number.isFinite(size) || size < 1 || Math.floor(size) !== size) return { ok: false, reason: 'size must be a whole number >= 1' };
+  if (size > Number(rules.sizeCap)) return { ok: false, reason: 'size ' + size + ' is over the cap of ' + rules.sizeCap };
+  const stop = msg && msg.stop != null ? Number(msg.stop) : null;
+  const target = msg && msg.target != null ? Number(msg.target) : null;
+  if (stop != null && !Number.isFinite(stop)) return { ok: false, reason: 'stop is not a number' };
+  if (target != null && !Number.isFinite(target)) return { ok: false, reason: 'target is not a number' };
+  if (stop != null && target != null && stop === target) return { ok: false, reason: 'stop and target cannot be the same price' };
+  const symbol = (chartSymbolCache && chartSymbolCache.symbol) || null;
+  broadcast({
+    type: 'trade-ticket-suggested',
+    sourceVerdictId: 'panel-' + Date.now(),
+    side: side, size: size,
+    stopPrice: stop, targetPrice: target,
+    symbol: symbol, playbook: 'panel',
+  });
+  return { ok: true };
+
+// ===== JESSI_APP_TOOLS panel_order schema (from app/server.js, lines 4810-4818) =====
+  // 2026-09-23: "there should be an option to place order from here when I ask
+  // you to with stoploss and take profit." This OFFERS a ticket — it does not
+  // place one. Anoop must click Confirm, and handleTradeConfirm (the only order
+  // path) still re-checks sizeCap / day stop / drawdown / risk at confirm time.
+  { type: 'function', function: {
+    name: 'panel_order',
+    description: 'Offer Anoop an approvable trade ticket WITH a stop-loss and take-profit, surfaced as a Confirm/Dismiss card in chat. You do NOT place the order: he must click Confirm, and every guard (size cap, day stop, drawdown headroom, per-trade risk) still runs server-side at confirm time. Use when he says "place an order" or "take this trade with a stop and target". Args: side (buy|sell), size (whole contracts), stop (stop price), target (target price).',
+    parameters: { type: 'object', properties: { side: { type: 'string', enum: ['buy', 'sell'] }, size: { type: 'number' }, stop: { type: 'number', description: 'stop-loss price' }, target: { type: 'number', description: 'take-profit price' } }, required: ['side', 'size'] }
+  } }
+
+// ===== removed (from app/server.js) =====
+    if (name === 'panel_order') {
+      const pr = handlePanelOrderRequest(args);
+      return pr.ok ? 'Ticket offered with the stop and target — Anoop must click Confirm to place it. Nothing has been placed.' : 'Refused: ' + pr.reason;
+    }
+
+
+// ===== removed (from app/server.js) =====
+        if (name === 'panel_order') {
+          const pr = handlePanelOrderRequest(args);
+          return pr.ok ? 'Ticket offered with the stop and target — Anoop must click Confirm in the app to place it. Nothing has been placed.' : 'Refused: ' + pr.reason;
+        }
+
+
+// ===== removed (from app/server.js) =====
+      case 'panel-order-request': {
+        const pr = handlePanelOrderRequest(msg);
+        send(ws, { type: 'panel-order-result', ok: pr.ok, reason: pr.reason });
+        break;
+      }
+

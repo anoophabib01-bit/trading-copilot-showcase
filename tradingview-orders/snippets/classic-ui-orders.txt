@@ -1,0 +1,301 @@
+// ===== removed from the classic page (old backup UI) =====
+app/renderer/index.html:   <!-- ASSIST toggle (2026-08-26, collapsed to two positions 2026-10-01) —
+       who is placing the trades. Deliberately its own control, visually
+       separated from the mode toggles above, because it answers a different
+       and much larger question than they do: not "under which rules" but "by
+       whose hand".
+
+       Anoop, 2026-10-01: "instead of confusing in 4 modes lets merge all the
+       modes into just one as ASSIST." This was a four-button ladder — YOU /
+       SHADOW / ASSIST / CONTROL. CONTROL requested unattended order placement
+       and is GONE: autonomy-modes.js removes it from EXECUTING_MODES by
+       construction, so the app can no longer place an order without a click
+       under any configuration. SHADOW is gone as a mode; shadow RECORDING is
+       per-playbook (playbook-registry shadowOnly) and continues.
+
+       The badge still states the EFFECTIVE mode, never the requested one: the
+       gate can refuse ASSIST (a non-human armer) and fall back to OFF, and in
+       that case the YOU button lights and the status line says why. -->
+  <div class="control-toggle" id="control-toggle" title="Who places the trades. In ASSIST the app proposes a ticket and you approve each one — nothing is ever sent without your click.">
+    <button class="ctrl-btn active" id="ctrl-off-btn"    onclick="switchControl('off')">YOU</button>
+    <button class="ctrl-btn"        id="ctrl-assist-btn" onclick="switchControl('assist')">ASSIST</button>
+  </div>
+  <div id="control-status" onclick="showControlDetail()" title="Click for the full requirement list"></div>
+// -----
+app/renderer/index.html:         <!-- Manual trade ticket (2026-09-23). Offers a Confirm-gated ticket
+             with stop and target — does NOT place anything; handleTradeConfirm
+             still runs every guard at confirm time. -->
+        <div class="analysis-block" id="panel-order-block">
+          <div class="block-title">Trade ticket <span style="opacity:.6;font-size:10px;font-weight:400;">— offer with stop &amp; target; you still Confirm to place</span></div>
+          <div style="display:flex;gap:6px;margin:0 0 6px;">
+            <button type="button" id="po-side-buy" class="po-side active" onclick="poSetSide('buy')">BUY</button>
+            <button type="button" id="po-side-sell" class="po-side" onclick="poSetSide('sell')">SELL</button>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+            <label style="font-size:11px;">Size<input id="po-size" type="number" min="1" value="2" class="po-in"></label>
+            <label style="font-size:11px;">Stop (optional)<input id="po-stop" type="number" step="0.25" placeholder="—" class="po-in"></label>
+            <label style="font-size:11px;">Target (optional)<input id="po-target" type="number" step="0.25" placeholder="—" class="po-in"></label>
+          </div>
+          <button type="button" class="gr-btn" onclick="poOfferTicket()" style="margin-top:6px;width:100%;">Offer ticket</button>
+          <div id="po-result" style="font-size:11px;opacity:.75;margin-top:5px;min-height:14px;"></div>
+        </div>
+// -----
+app/renderer/ws-client.js:       // ── Phase 2b: trade confirm/execute (2026-08-17) ─────────────────────
+      // Arrives after debate-judge-done (same as debate-refutation above),
+      // ungated on reqId for the same reason — currentDebateReqId is already
+      // nulled by then.
+      case 'trade-ticket-suggested':
+        emit('trade:ticketSuggested', msg);
+        break;
+      case 'trade-confirm-result':
+        emit('trade:confirmResult', msg);
+        break;
+      case 'trade-confirm-rejected':
+        emit('trade:confirmRejected', msg);
+        break;
+// -----
+app/renderer/ws-client.js:   panelOrderRequest: (payload) => rawSend(Object.assign({ type: 'panel-order-request' }, payload || {})),
+
+// -----
+app/renderer/ws-client.js:     // Phase 2b: trade confirm/execute (2026-08-17). requestId is generated
+    // HERE, client-side, unique per Confirm click — it is the dedup key the
+    // server uses to refuse a double-click/replay (see server.js's
+    // handleTradeConfirm). One requestId per call, never reused by the caller.
+    onTradeTicketSuggested: (cb) => on('trade:ticketSuggested', cb),
+    sendTradeConfirm: (payload) => {
+      const requestId = 'tc-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10);
+      // payload spread FIRST, type/requestId applied LAST — a caller-supplied
+      // `type` or `requestId` in payload can never override the ones this
+      // function controls.
+      rawSend(Object.assign({}, payload, { type: 'trade-confirm-request', requestId }));
+      return requestId;
+    },
+    onTradeConfirmResult:   (cb) => on('trade:confirmResult',   cb),
+    onTradeConfirmRejected: (cb) => on('trade:confirmRejected', cb),
+
+// -----
+app/renderer/app.js:   // Phase 2b (2026-08-17): registered once, same reasoning as
+  // onDebateRefutation above — a ticket can arrive after the debate call's
+  // own promise already resolved.
+  if (window.api.onTradeTicketSuggested) {
+    window.api.onTradeTicketSuggested((msg) => renderTradeTicketCard(msg));
+  }
+  if (window.api.onTradeConfirmResult) {
+    window.api.onTradeConfirmResult((msg) => tcHandleResult(msg, null));
+  }
+  if (window.api.onTradeConfirmRejected) {
+    window.api.onTradeConfirmRejected((msg) => tcHandleResult(null, msg));
+  }
+
+// -----
+app/renderer/app.js: // 2026-09-23: the London/NY alert buttons and the manual trade-ticket form.
+function alertsOnSessionLevels(kind) {
+  if (window.api && window.api.alertsOnSessionLevels) window.api.alertsOnSessionLevels(kind || 'london');
+}
+window.alertsOnSessionLevels = alertsOnSessionLevels;
+
+let _poSide = 'buy';
+function poSetSide(side) {
+  _poSide = side === 'sell' ? 'sell' : 'buy';
+  const b = document.getElementById('po-side-buy');
+  const s = document.getElementById('po-side-sell');
+  if (b) b.classList.toggle('active', _poSide === 'buy');
+  if (s) s.classList.toggle('active', _poSide === 'sell');
+}
+window.poSetSide = poSetSide;
+
+function poOfferTicket() {
+  const el = document.getElementById('po-result');
+  const size = Number(document.getElementById('po-size') && document.getElementById('po-size').value);
+  const stopV = document.getElementById('po-stop') && document.getElementById('po-stop').value;
+  const targetV = document.getElementById('po-target') && document.getElementById('po-target').value;
+  const stop = (stopV === '' || stopV == null) ? null : Number(stopV);
+  const target = (targetV === '' || targetV == null) ? null : Number(targetV);
+  if (!Number.isFinite(size) || size < 1) { if (el) el.textContent = 'size must be a whole number ≥ 1'; return; }
+  if (window.api && window.api.panelOrderRequest) {
+    window.api.panelOrderRequest({ side: _poSide, size: size, stop: stop, target: target });
+    if (el) el.textContent = 'offering ' + _poSide.toUpperCase() + ' ' + size + ' ticket…';
+  }
+}
+window.poOfferTicket = poOfferTicket;
+
+
+// ===== more from the classic page =====
+      case 'panel-order-result':
+        emit('panel:order-result', msg);
+        if (typeof renderPanelOrderResult === 'function') renderPanelOrderResult(msg);
+        break;
+
+// -----
+renderPanelOrderResult
+function renderPanelOrderResult(msg) {
+  try {
+    const el = document.getElementById('po-result');
+    if (!el) return;
+    el.textContent = msg && msg.ok ? 'ticket offered — Confirm in chat to place.' : ('refused: ' + (msg && msg.reason ? msg.reason : 'unknown'));
+  } catch (e) {}
+}
+// -----
+switchControl
+function switchControl(mode) {
+  // ASSIST places REAL orders — one per click, but real. It gets its own
+  // confirmation for that reason, worded to make the one thing that matters
+  // unmissable: the app never submits anything you did not approve.
+  if (mode === 'assist') {
+    const ok = confirm(
+      'ASSIST — let the app propose real trades?\n\n' +
+      'When a setup fires you get a ticket with entry, stop, target and size. ' +
+      'NOTHING is sent to the broker until you approve that specific ticket.\n\n' +
+      'Every approval and every refusal is recorded in DATA/autonomy/.'
+    );
+    if (!ok) return;
+  }
+  // `by: 'anoop'` is what satisfies the gate's human-armer allow-list, and it
+  // is sent only from this click handler. A scripted WebSocket message carrying
+  // any other identity is refused server-side — the allow-list check is the one
+  // thing the collapse to two modes did NOT remove.
+  window.api.send({ type: 'autonomy-set', mode: mode, by: 'anoop' });
+}
+// -----
+ticket card
+// ── Phase 2b: trade ticket card (2026-08-17) ─────────────────────────────
+// Rendered when the Judge's verdict carries a TRADE_TICKET line (see
+// trade-ticket-parse.js). Editable size/stop/target, Confirm sends a
+// trade-confirm-request — the server (handleTradeConfirm in server.js) is
+// the ONLY place that actually enforces sizeCap/dayStop/size-freeze and
+// calls placeMarketOrder; nothing here can bypass that by construction, it
+// just sends a request and renders whatever the server decides.
+// 2026-08-17: tracked separately from the DOM so the HUD pill (always
+// visible, unlike the chat panel which scrolls) can reflect "is there a
+// ticket waiting" from anywhere in the app — GO verdicts can be rare, so a
+// pending one is easy to miss if it only ever showed inside the chat.
+window._pendingTicketIds = window._pendingTicketIds || new Set();
+function updateTicketPill() {
+  const pill = document.getElementById('gr-ticket-pill');
+  if (!pill) return;
+  const n = window._pendingTicketIds.size;
+  pill.style.display = n > 0 ? '' : 'none';
+  pill.textContent = n > 1 ? ('⚡ ' + n + ' TRADE TICKETS PENDING') : '⚡ TRADE TICKET PENDING';
+}
+window.tcScrollToPending = function () {
+  const id = window._pendingTicketIds.values().next().value;
+  const el = id && document.getElementById(id);
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+};
+
+function renderTradeTicketCard(msg) {
+  const id = 'tc-' + String(msg.sourceVerdictId || Date.now()).replace(/[^a-zA-Z0-9_-]/g, '');
+  if (document.getElementById(id)) return; // one card per verdict
+  window._pendingTicketIds.add(id);
+  updateTicketPill();
+  const msgs = document.getElementById('messages');
+  if (!msgs) return;
+  const d = document.createElement('div');
+  d.className = 'msg system-msg trade-ticket-card';
+  d.id = id;
+  d.dataset.side = msg.side || '';
+  d.dataset.symbol = msg.symbol || '';
+  d.dataset.sourceVerdictId = msg.sourceVerdictId || '';
+  const sideLabel = String(msg.side || '').toUpperCase();
+  const symbolLabel = msg.symbol ? escHtml(msg.symbol) : '<span style="opacity:.6">resolving symbol…</span>';
+  // Attribute-interpolated values are forced through Number(...) first —
+  // a finite number's toString() can never contain a quote/bracket
+  // character, so this can't break out of the attribute regardless of what
+  // arrives over the WS message, independent of escHtml's own text-escaping.
+  const safeNum = (v) => (v != null && Number.isFinite(Number(v))) ? Number(v) : '';
+  d.innerHTML = `<div class="msg-bubble trade-ticket-bubble">
+    <div class="tt-header">⚡ Trade ticket — ${escHtml(sideLabel)} ${symbolLabel}</div>
+    <div class="tt-row"><label>Size</label><input type="number" min="${window.SizeWords.sizeStep()}" step="${window.SizeWords.sizeStep()}" class="gr-in" id="${id}-size" value="${safeNum(msg.size)}"></div>
+    <div class="tt-row"><label>Stop (optional)</label><input type="number" step="0.25" class="gr-in" id="${id}-stop" value="${safeNum(msg.stopPrice)}"></div>
+    <div class="tt-row"><label>Target (optional)</label><input type="number" step="0.25" class="gr-in" id="${id}-target" value="${safeNum(msg.targetPrice)}"></div>
+    <div class="tt-actions">
+      <button class="gr-btn" onclick="tcConfirm('${id}')">Confirm &amp; Execute</button>
+      <button class="gr-btn gr-reset" onclick="tcDismiss('${id}')">Dismiss</button>
+    </div>
+    <div class="tt-result" id="${id}-result"></div>
+  </div>`;
+  msgs.appendChild(d);
+  scrollToBottom();
+}
+
+// -----
+tcDismiss
+window.tcDismiss = function (id) {
+  const el = document.getElementById(id);
+  if (el) el.remove();
+  window._pendingTicketIds.delete(id);
+  updateTicketPill();
+};
+// -----
+tcConfirm
+window.tcConfirm = function (id) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  const sizeEl = document.getElementById(id + '-size');
+  const stopEl = document.getElementById(id + '-stop');
+  const targetEl = document.getElementById(id + '-target');
+  const resultEl = document.getElementById(id + '-result');
+  const size = window.SizeWords.parseSize(sizeEl.value); // F2: decimals kept (0.02 lots), null when not a size
+  if (!size || size <= 0) { sizeEl.style.borderColor = 'var(--red)'; return; }
+  sizeEl.style.borderColor = '';
+  const stopVal = stopEl.value !== '' ? parseFloat(stopEl.value) : null;
+  const targetVal = targetEl.value !== '' ? parseFloat(targetEl.value) : null;
+  card.querySelectorAll('button, input').forEach((el) => { el.disabled = true; });
+  if (resultEl) resultEl.textContent = 'Submitting…';
+  const requestId = window.api.sendTradeConfirm({
+    sourceVerdictId: card.dataset.sourceVerdictId || null,
+    side: card.dataset.side,
+    symbol: card.dataset.symbol || undefined,
+    qty: size,
+    stopPrice: stopVal,
+    targetPrice: targetVal
+  });
+  card.dataset.pendingRequestId = requestId;
+};
+// -----
+tcHandleResult
+// One handler for both trade-confirm-result (passed/failed at execution) and
+// trade-confirm-rejected (blocked by the server-side rules check before
+// ever reaching placeMarketOrder) — same card lookup, different messaging.
+function tcHandleResult(resultMsg, rejectedMsg) {
+  const msg = resultMsg || rejectedMsg;
+  if (!msg || !msg.requestId) return;
+  // CSS.escape guards the selector against a requestId containing a quote
+  // or bracket — requestId is normally self-generated in ws-client.js
+  // (tc-<digits>-<base36>) so this is defense-in-depth, not a known bug.
+  const safeReqId = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(msg.requestId) : String(msg.requestId).replace(/["\\\]]/g, '');
+  const card = document.querySelector('.trade-ticket-card[data-pending-request-id="' + safeReqId + '"]');
+  if (!card) return;
+  const resultEl = document.getElementById(card.id + '-result');
+  if (rejectedMsg) {
+    if (resultEl) resultEl.textContent = '🚫 BLOCKED: ' + (rejectedMsg.reason || 'rejected by server-side rules check');
+    card.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+    return;
+  }
+  if (resultMsg.success) {
+    // 2026-08-19: placeMarketOrder()'s post-submit readback (verified/
+    // verifyDetail) now reaches this far — don't present an unconfirmed
+    // submit with the same flat "✅" a confirmed one gets. verified===false
+    // means the click fired but neither a matching position nor a Working/
+    // Filled order was found within the readback window — worth a manual
+    // look at the broker panel, not a silent "all good."
+    if (resultMsg.verified === false) {
+      if (resultEl) resultEl.innerHTML = '⚠️ Order submitted but NOT CONFIRMED: ' + escHtml(resultMsg.submittedLabel || '') + ' — check the broker panel manually.';
+      addSystemMessage('Trade submitted (' + (resultMsg.submittedLabel || (card.dataset.side + ' ' + card.dataset.symbol)) + ') but could not be confirmed against the broker\'s positions/orders within the readback window — verify manually before assuming it went through.');
+    } else {
+      if (resultEl) resultEl.innerHTML = '✅ Order submitted: ' + escHtml(resultMsg.submittedLabel || '') + (resultMsg.verifyDetail ? ' (' + escHtml(resultMsg.verifyDetail) + ')' : '');
+      addSystemMessage('Trade confirmed and executed: ' + (resultMsg.submittedLabel || (card.dataset.side + ' ' + card.dataset.symbol)));
+    }
+    // Resolved — no longer pending. A rejection/failure above deliberately
+    // does NOT clear this: the card re-enables for another attempt, so it
+    // should stay lit until Anoop either succeeds or explicitly dismisses it.
+    window._pendingTicketIds.delete(card.id);
+    updateTicketPill();
+  } else {
+    if (resultEl) resultEl.textContent = '❌ ' + (resultMsg.error || 'order failed');
+    card.querySelectorAll('button, input').forEach((el) => { el.disabled = false; });
+  }
+}
+
+// ticket pill line
+      + '<div id="gr-ticket-pill" class="gr-ticket-pill" style="display:none" onclick="tcScrollToPending()" title="Click to jump to the pending trade ticket">⚡ TRADE TICKET PENDING</div>'

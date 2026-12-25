@@ -1,0 +1,259 @@
+
+// ===== removed (from app/server.js) =====
+  if (!closingSide) console.warn('[per-trade-stop] could not determine a closing side from side="' + side + '" — NOT acting (this used to be a silent skip)');
+  const canAct = process.env.TV_ALLOW_LIVE_ORDERS === '1';
+
+
+// ===== removed (from app/server.js) =====
+      : 'PER-TRADE STOP — unrealised $' + (unrealised != null ? unrealised.toFixed(0) : '?') + ' breaches -$' + cap + ' on ' + size + ' lots — FLATTENING',
+  });
+
+  if (!blind && canAct && closingSide && pos.symbol) {
+    (async () => {
+      try {
+        // T1.3: routed through the one gateway. kind 'flatten' is risk-reducing,
+        // so the trading rules cannot block it — a day-stop must never trap an
+        // open position.
+        const res = await placeMarketOrder({ kind: 'flatten', side: closingSide, qty: size, symbol: pos.symbol });
+        console.log('[per-trade-stop] FLATTEN ' + closingSide + ' ' + size + ' ' + pos.symbol + ': ' + (res.ok ? 'SUBMITTED' : (res.refused ? 'REFUSED — ' + res.reason : 'FAILED')));
+      } catch (e) {
+        console.warn('[per-trade-stop] flatten failed:', e.message);
+      }
+    })();
+  }
+}
+
+// ===== position protection: close at stop/target (from app/server.js) =====
+  if (canAct && pos && pos.symbol) {
+    (async () => {
+      try {
+        const res = await placeMarketOrder({ kind: 'flatten', side: closingSide, qty: size, symbol: pos.symbol });
+        if (res && res.ok) {
+          positionProtectionState.attempted = true;
+        } else {
+          positionProtectionState.closeFailures = (positionProtectionState.closeFailures || 0) + 1;
+          if (positionProtectionState.closeFailures >= 3) {
+            positionProtectionState.attempted = true;
+            console.error('[position-protection] CLOSE FAILED 3 times — giving up on this position. ' + ((res && (res.reason || res.error)) || 'no reason reported'));
+            broadcast({ type: 'position-protection', level: 'failed', size, symbol: pos.symbol,
+              message: 'PROTECTION COULD NOT CLOSE — 3 attempts failed. Close this position yourself: ' + ((res && (res.reason || res.error)) || 'unknown reason') });
+            try { telegramBot.notify('🚨 PROTECTION COULD NOT CLOSE — 3 attempts failed. Close this position yourself.'); } catch (e) {}
+          }
+        }
+        try { fs.appendFileSync(path.join(DATA_DIR, 'protocols', 'position-protection.jsonl'), JSON.stringify({ at: new Date().toISOString(), level, event: 'close-result', symbol: pos.symbol, size, submitted: !!(res && res.ok), refused: !!(res && res.refused), reason: (res && (res.reason || res.error)) || null }) + '\n'); } catch (e2) {}
+        console.log('[position-protection] CLOSE ' + closingSide + ' ' + size + ' ' + pos.symbol + ': ' + (res && res.ok ? 'SUBMITTED' : (res && res.refused ? 'REFUSED' : 'FAILED')));
+      } catch (e) { console.warn('[position-protection] close failed:', e.message); }
+    })();
+  }
+
+// ===== oversize guard: reduce order (from app/server.js) =====
+  console.warn('[oversize] ACTING: ' + verdict.reason
+    + ' -> ' + verdict.side.toUpperCase() + ' ' + verdict.reduceBy + ' ' + (pos.symbol || ''));
+
+  (async () => {
+    try {
+      // The symbol is passed so the MCP layer refuses the order outright if the
+      // ticket is showing a different instrument. No stop/target: this is a
+      // reducing order, and the unverified bracket automation would refuse the
+      // whole thing if a field could not be set — exactly the wrong failure
+      // mode when the point is to take risk OFF.
+      // ── THE FINAL CHECK (2026-09-23) ─────────────────────────────────────
+      // Between the confirming read and this submit there is a window — and it
+      // is exactly the window in which Anoop flattens the position by hand.
+      // Sending the reduction then would act on a position that no longer
+      // exists (or open one). Re-read the positions under the same broker lock
+      // and send ONLY if the position is still there at the SAME size the
+      // decision was made against. An unreadable re-check aborts too: a blind
+      // reduction is worse than a missed one.
+      let finalPos = null;
+      try {
+        const checkRaw = await withBrokerLock(function () { return mcpBridge.callTool('trading_get_positions', {}); });
+        const check = parseToolResult(checkRaw);
+        if (check && Array.isArray(check.positions)) finalPos = largestPosition(check.positions);
+      } catch (e) { finalPos = null; }
+      // ── CLOSE-ONLY-IF-STILL-OVERSIZE LAYER (2026-09-25, Anoop) ───────────
+      // "close overtrade only if there is an oversize trade running. check this
+      // before placing the order." The 2026-09-25 phantom close happened because
+      // the decision read AND this re-check both saw the SAME stale positions
+      // table (he had already flattened by hand). This re-derives the reduction
+      // from the FRESH read and refuses to send unless a position is STILL open,
+      // STILL over the cap, and in the SAME direction the decision was made
+      // against. If it moved, flattened or flipped — NOTHING is sent and the next
+      // poll re-evaluates from scratch.
+      const finalSize = finalPos ? Math.abs(Number(finalPos.size)) : 0;
+      const finalSide = finalPos ? String(finalPos.side || '').toUpperCase() : '';
+      const decisionSide = String(pos.side || '').toUpperCase();
+      const stillOversize = finalPos != null && Number.isFinite(finalSize) && finalSize > cfg.sizeCap;
+      const sideUnchanged = finalSide === decisionSide;
+      if (!stillOversize || !sideUnchanged) {
+        evidence.result = {
+          success: false,
+          error: 'no oversize position running at the final check — NOTHING SENT'
+            + (finalPos ? ' (now ' + finalSize + ' ' + finalSide + ' vs cap ' + cfg.sizeCap + ')' : ' (positions unreadable at the last check)'),
+        };
+        console.error('[oversize] FINAL CHECK ABORTED the reduction: ' + evidence.result.error);
+        return;   // the finally below records the evidence, clears the latch and updates the badge
+      }
+      // Recompute against the LIVE size, never the size the decision was made
+      // against — the position may have grown or shrunk while still oversize.
+      const liveReduceBy = finalSize - cfg.sizeCap;
+      if (!(liveReduceBy > 0 && liveReduceBy < finalSize)) {
+        evidence.result = { success: false, error: 'unsafe reduction recomputed at the final check (' + liveReduceBy + ' of ' + finalSize + ') — NOTHING SENT' };
+        console.error('[oversize] FINAL CHECK ABORTED: ' + evidence.result.error);
+        return;
+      }
+      // T1.3: routed through the one gateway. kind 'reduce' is risk-reducing,
+      // so the trading rules cannot block it — this order exists to take risk
+      // OFF, and gating it behind a day-stop would be exactly backwards.
+      const gwRes = await placeMarketOrder({
+        kind: 'reduce',
+        side: verdict.side,
+        qty: liveReduceBy,
+        symbol: pos.symbol,
+      });
+      const res = gwRes.result || null;
+      evidence.submitted = !!gwRes.ok;
+      evidence.result = res;
+      if (gwRes.refused) evidence.refusedReason = gwRes.reason;
+
+      if (evidence.submitted) {
+        // 2026-09-02: was "REDUCED 4 -> 2", printed the instant the order was
+        // ACCEPTED. It claimed a completed reduction that had not been observed
+        // yet, so the log read as a success three seconds before the same
+        // episode reported STUCK. Submission and confirmation are different
+        // facts and the log now says which one this is.
+        console.warn('[oversize] reducing order SUBMITTED: ' + verdict.side.toUpperCase() + ' ' + verdict.reduceBy
+          + ' on ' + pos.symbol + ' (' + pos.size + ' -> ' + cfg.sizeCap + ' once filled) — awaiting a confirming position read.');
+      } else {
+        console.error('[oversize] the reducing order was REFUSED: ' + JSON.stringify(res));
+      }
+    } catch (e) {
+      evidence.result = { success: false, error: e.message };
+      console.error('[oversize] reducing order threw: ' + e.message);
+    } finally {
+      oversizeInFlight = false;
+      evidence.durationMs = Date.now() - started;
+      // If the order was never submitted, there is no outstanding reduction to
+      // wait on — clear the latch so a later poll can retry after cooldown.
+      // Only an actually-submitted order may leave sentQty set until the
+      // position is seen to shrink.
+      if (!evidence.submitted) {
+        oversizeState = Object.assign({}, oversizeState, { sentQty: 0, sizeAtLastAction: null, stale: false });
+        saveOversizeState();
+        // ── 2026-09-08: A FAILED ATTEMPT MUST CHANGE WHAT THE BADGE SAYS ─────
+        // On 2026-09-08 the guard did its job right up to the last step: it
+        // saw 8 lots against a cap of 4, decided SELL 4, and called the order
+        // gateway — which threw `side control button not found:
+        // side-control-sell`, because TradingView's order ticket was not
+        // rendered. It logged the failure to oversize-guard.jsonl, broadcast an
+        // evidence event and sent a Telegram message to a bot with no token.
+        //
+        // The badge kept saying "Size guard: ARMED · cap 4". So from where
+        // Anoop was sitting, a guard that had just PROVED it could not act was
+        // indistinguishable from one standing watch — and 10, 12 and 8-lot
+        // trades followed on the same day.
+        //
+        // Detection was never the problem. Being told is. This records the
+        // failure so the badge, the self-test and the status payload all report
+        // "CANNOT REDUCE" instead of "ARMED". Cleared only by a submit that
+        // actually succeeds, or by the IST day rollover.
+        oversizeWatch.lastActionFailed = {
+          at: Date.now(),
+          error: (evidence.result && evidence.result.error) || 'order was not submitted',
+          size: pos.size,
+          symbol: pos.symbol,
+          wanted: verdict.reduceBy,
+        };
+      } else {
+        oversizeWatch.lastActionFailed = null;
+      }
+      try {
+        const dir = path.join(DATA_DIR, 'protocols');
+        fs.mkdirSync(dir, { recursive: true });
+        fs.appendFileSync(path.join(dir, 'oversize-guard.jsonl'), JSON.stringify(evidence) + '\n', 'utf8');
+      } catch (e) {}
+      broadcast({ type: 'oversize-guard', evidence });
+      broadcastOversizeGuardStatus();
+      try {
+        telegramBot.notify('OVERSIZE GUARD: ' + (evidence.submitted ? 'reduced' : 'TRIED AND FAILED to reduce')
+          + ' ' + pos.size + ' -> ' + cfg.sizeCap + ' ' + SW.plural() + ' on ' + pos.symbol
+          + (evidence.submitted ? '' : ' — CLOSE THE EXCESS YOURSELF'));
+      } catch (e) {}
+    }
+  })();
+
+// ===== oversize guard: Jev fast-confirm call (from app/server.js) =====
+    // ── JEV FAST-CONFIRM (2026-09-23) ──────────────────────────────────────
+    // Anoop: "use jev in over size guard to close remaining size immediately
+    // and quick. there is a lag in it..." The two-poll confirmation costs a
+    // full 5s cycle (~10-15s from detection to order) — the exact window in
+    // which he flattens by hand and a late order lands on a position that no
+    // longer exists. On the FIRST read of an oversize, one typed Jev question
+    // ('is this position genuinely open right now?') is asked immediately; a
+    // FIRM yes plus a fresh re-read at the SAME size short-circuits the second
+    // poll and acts now. Absent/uncertain/failed/changed → the unchanged
+    // two-read path. Jev makes the guard faster; it can never block it.
+    if (!verdict.act && cfg.jevConfirm && cfg.canAct
+        && verdict.state && Number(verdict.state.confirmCount) === 1
+        && verdict.state.lastSeenSize != null
+        && Number(verdict.state.lastSeenSize) > Number(cfg.sizeCap)) {
+      const askKey = String(pos && pos.symbol || '?') + '|' + Number(verdict.state.lastSeenSize);
+      if (oversizeJevAskKey !== askKey) {
+        oversizeJevAskKey = askKey;
+        oversizeJevFastConfirm(pos, Number(verdict.state.lastSeenSize), cfg, dayKey).catch(function () {});
+      }
+    }
+
+// ===== oversize guard: Jev fast-confirm (from app/server.js) =====
+// Jev's fast confirm: ONE typed question on the FIRST oversize read, and if
+// Jev is FIRM that the position is genuinely open AND a fresh re-read agrees,
+// the second poll is skipped and the guard acts immediately. Fail-open by
+// construction: no key, no answer, an uncertain answer, a changed read — all
+// of them just return and the unchanged two-read path owns the episode.
+async function oversizeJevFastConfirm(pos, sizeSeen, cfg, dayKey) {
+  if (oversizeJevConfirming) return;
+  oversizeJevConfirming = true;
+  try {
+    const rules = getActiveRules();
+    const settings = typesafeClient.resolveSettings(rules, loadConfig(), process.env);
+    if (!settings.key) return;
+    const st = tvBrokerFeedState || {};
+    const effPnl = tvBrokerFeed.effectiveDayPnl(st, Date.now());
+    const res = await typesafeClient.ask({
+      size: sizeSeen,
+      side: pos && pos.side,
+      symbol: pos && pos.symbol,
+      rowCount: pos && pos.rowCount,
+      dayPnl: effPnl.value,
+      brokerTotalPnl: st.brokerTotalPnl,
+      brokerSummaryStale: st.brokerSummaryStale,
+      note: 'The positions table just read this position. Is it genuinely open right now?',
+    }, {
+      position_genuine: {
+        type: 'noul',
+        instructions: 'Is the described position genuinely open right now?',
+      },
+    }, { settings: settings, callsToday: typesafeClient.callsToday(DATA_DIR, tradingDayStampIST(Date.now())), surface: 'oversize-confirm' });
+    if (!res || !res.ok) return;
+    const ans = res.answers && res.answers.position_genuine;
+    const v = ans && typeof ans.noul === 'number' ? ans.noul : null;
+    const firm = Number.isFinite(Number(cfg.jevFirmBand)) ? Number(cfg.jevFirmBand) : 0.75;
+    if (v == null || v < firm) return;                       // uncertain = the slow path owns it
+    // A FIRM yes is only half of it: the fast path must still act on a LIVE
+    // read, never on the read the question was asked about.
+    let fresh = null;
+    let freshRows = null;
+    try {
+      const raw = await withBrokerLock(function () { return mcpBridge.callTool('trading_get_positions', {}); });
+      const read = parseToolResult(raw);
+      freshRows = read && Array.isArray(read.positions) ? read.positions : null;
+      if (freshRows) fresh = largestPosition(freshRows);
+    } catch (e) { fresh = null; }
+    if (!fresh || Number(fresh.size) !== Number(sizeSeen)) return;   // changed under us — re-decide on the slow path
+    console.warn('[oversize] Jev confirmed the ' + sizeSeen + '-lot position is genuinely open — acting now instead of waiting for the next poll.');
+    oversizeState = Object.assign({}, oversizeState, { confirmCount: Number(cfg.confirmReads) || 2 });
+    saveOversizeState();
+    enforceOversizeGuard(freshRows);   // the very next evaluation acts
+  } catch (e) { /* advisory — the unchanged two-read path remains */ }
+  finally { oversizeJevConfirming = false; }
+}

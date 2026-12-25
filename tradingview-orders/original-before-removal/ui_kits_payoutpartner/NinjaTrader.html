@@ -1,0 +1,96 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="NinjaTrader — dashboard + setup" subtitle="Read-only. Fed by the NinjaTrader bridge only; TradingView not needed" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PayoutPartner — NinjaTrader</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>
+html,body{margin:0;min-height:100%}
+body{font-family:var(--font-ui);background:var(--bg);color:var(--text)}
+main{max-width:1100px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px}
+h1{font-size:20px;margin:0}h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);margin:0 0 8px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:16px}
+.grid{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.kpi{font-family:var(--font-mono);font-variant-numeric:tabular-nums;font-size:24px}
+.sub{font-size:12px;color:var(--text-dim)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:500;color:var(--text-dim);font-size:12px;padding:4px 8px 8px 0}
+td{padding:6px 8px 6px 0;border-top:1px solid var(--border)}
+td.n,th.n{text-align:right;font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.pos{color:var(--green)}.neg{color:var(--red)}.warn{color:var(--amber)}
+.pill{display:inline-block;padding:2px 8px;border-radius:12px;font-size:12px;background:var(--surface3)}
+.pill.ok{background:var(--green-tint);color:var(--green)}.pill.bad{background:var(--red-tint);color:var(--red)}.pill.wait{background:var(--amber-tint);color:var(--amber)}
+.banner{padding:12px 16px;border-radius:8px;background:var(--red-tint);color:var(--red);border:1px solid var(--red)}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{display:grid;grid-template-columns:20px 1fr;gap:8px;align-items:start}
+li .next{font-size:12px;color:var(--text-dim)}
+.empty{color:var(--text-dim);font-size:13px;padding:8px 0}
+.cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+.scroll{overflow-x:auto}
+</style></head>
+<body><main>
+  <div class="top"><div><h1>NinjaTrader</h1><div class="sub" id="stamp">Loading…</div></div><span class="pill wait" id="conn">Checking…</span></div>
+  <div class="banner" id="down" hidden></div>
+  <section class="card" id="setup" hidden><h2>Finish setup</h2><ol id="steps"></ol></section>
+  <section class="grid" id="kpis"></section>
+  <section class="card"><h2>Accounts</h2><div class="scroll"><table><thead><tr><th>Account</th><th>Connection</th><th class="n">Net liq</th><th class="n">Realized</th><th class="n">Unrealized</th></tr></thead><tbody id="accts"></tbody></table></div></section>
+  <div class="cols">
+    <section class="card"><h2>Open positions</h2><div class="scroll"><table><thead><tr><th>Account</th><th>Instrument</th><th>Side</th><th class="n">Qty</th><th class="n">Avg</th><th class="n">Unrealized</th></tr></thead><tbody id="pos"></tbody></table></div></section>
+    <section class="card"><h2>Working orders</h2><div class="scroll"><table><thead><tr><th>Account</th><th>Instrument</th><th>Side</th><th>Type</th><th class="n">Qty</th><th class="n">Price</th></tr></thead><tbody id="work"></tbody></table></div></section>
+  </div>
+  <div class="cols">
+    <section class="card"><h2>Recent orders</h2><div class="scroll"><table><thead><tr><th>Account</th><th>Instrument</th><th>Side</th><th>Status</th><th class="n">Filled</th></tr></thead><tbody id="recent"></tbody></table></div></section>
+    <section class="card"><h2>Alerts</h2><div id="alerts"></div></section>
+  </div>
+  <section class="card"><h2>Bridge health</h2><div class="grid" id="health"></div></section>
+</main>
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  function el(tag,cls,text){var e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e}
+  function money(v){var s=Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});return (v<0?'-$':'$')+s}
+  function pnl(v){return el('span',v>0?'pos':v<0?'neg':'',money(v))}
+  function row(tbody,cells){var tr=el('tr');cells.forEach(function(c){var td=el('td',c.n?'n':'');td.appendChild(c.node||document.createTextNode(c.t));tr.appendChild(td)});tbody.appendChild(tr)}
+  function fill(tbody,rows,cols,emptyText){tbody.textContent='';if(!rows.length){var tr=el('tr'),td=el('td','empty',emptyText);td.colSpan=cols;tr.appendChild(td);tbody.appendChild(tr);return}rows.forEach(function(r){row(tbody,r)})}
+  function t(s,n){return {t:String(s),n:!!n}}
+  function kpi(label,node,sub){var c=el('div','card');c.appendChild(el('div','sub',label));var k=el('div','kpi');k.appendChild(node);c.appendChild(k);if(sub)c.appendChild(el('div','sub',sub));return c}
+  function uptime(s){var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+'h '+m+'m'}
+
+  function renderSteps(steps){
+    var open=steps.filter(function(s){return !s.ok});
+    $('setup').hidden=!open.length;
+    var ol=$('steps');ol.textContent='';
+    steps.forEach(function(s){var li=el('li');li.appendChild(el('span',s.ok?'pos':'warn',s.ok?'✓':'○'));var d=el('div');d.appendChild(el('div','',s.title));if(!s.ok)d.appendChild(el('div','next',s.next));li.appendChild(d);ol.appendChild(li)});
+  }
+  function render(d){
+    $('stamp').textContent='Updated '+new Date().toLocaleTimeString();
+    var c=$('conn');c.textContent=d.connected?'Bridge connected':'Bridge not reachable';c.className='pill '+(d.connected?'ok':'bad');
+    var down=$('down');down.hidden=d.connected;
+    if(!d.connected)down.textContent='NinjaTrader bridge is not answering. Nothing below is live. '+(d.errors||[]).join(' ');
+    var k=$('kpis');k.textContent='';
+    k.appendChild(kpi('Net liquidation',document.createTextNode(money(d.totals?d.totals.netLiq:0)),(d.totals?d.totals.accounts:0)+' real accounts · practice accounts not counted'));
+    k.appendChild(kpi('Realized P&L',pnl(d.totals?d.totals.realized:0)));
+    k.appendChild(kpi('Unrealized P&L',pnl(d.totals?d.totals.unrealized:0)));
+    k.appendChild(kpi('Open positions',document.createTextNode(String(d.positions.length)),d.working.length+' working orders'));
+    fill($('accts'),d.accounts.map(function(a){var p=el('span','pill '+(a.connection==='Connected'?'ok':'bad'),a.connection);return [t(a.name),{node:p},{node:document.createTextNode(money(a.netLiq)),n:1},{node:pnl(a.realized),n:1},{node:pnl(a.unrealized),n:1}]}),5,'No accounts yet');
+    fill($('pos'),d.positions.map(function(p){return [t(p.account),t(p.instrument),t(p.side),t(p.qty,1),t(p.avgPrice,1),{node:pnl(p.unrealized),n:1}]}),6,'Flat. No open positions.');
+    fill($('work'),d.working.map(function(o){return [t(o.account),t(o.instrument),t(o.side),t(o.type),t(o.qty,1),t(o.price||'',1)]}),6,'No working orders.');
+    fill($('recent'),d.recent.map(function(o){return [t(o.account),t(o.instrument),t(o.side),t(o.status),t(o.filled+'/'+o.qty,1)]}),5,'No recent orders.');
+    var al=$('alerts');al.textContent='';
+    if(!d.alerts.length)al.appendChild(el('div','empty','No alerts in the last 24 hours.'));
+    d.alerts.forEach(function(a){var r=el('div','');r.appendChild(el('span','pill wait',a.code));r.appendChild(document.createTextNode(' '+a.account+' · '+a.message));r.style.margin='0 0 8px';al.appendChild(r)});
+    var h=$('health');h.textContent='';
+    if(d.health){
+      h.appendChild(kpi('Add-on version',document.createTextNode(d.health.version||'?')));
+      h.appendChild(kpi('Uptime',document.createTextNode(uptime(d.health.uptimeSeconds))));
+      h.appendChild(kpi('Mode',document.createTextNode(d.health.readOnly?'Read only':'Orders enabled'),'Set in bridge.config'));
+      h.appendChild(kpi('Journal',el('span',d.health.journalOk&&!d.health.watchdogError?'pos':'neg',d.health.journalOk&&!d.health.watchdogError?'OK':'Problem'),d.health.watchdogError||''));
+    }else h.appendChild(el('div','empty','No bridge data.'));
+  }
+  function get(path){return fetch(path,{cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+  function tick(){
+    get('/api/nt8-dashboard').then(render).catch(function(e){render({connected:false,errors:[e.message],accounts:[],positions:[],working:[],recent:[],alerts:[],health:null,totals:null})});
+    get('/api/nt8-onboarding').then(function(b){renderSteps(b.steps)}).catch(function(){});
+  }
+  tick();setInterval(tick,5000);
+})();
+</script></body></html>

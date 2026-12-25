@@ -1,0 +1,97 @@
+// ===== removed from app/renderer/design/ui_kits/payoutpartner/live-ws.js =====
+    setAutonomy: function (who) {
+      var mode = (String(who || '').toUpperCase() === 'YOU' || String(who || '').toUpperCase() === 'OFF') ? 'off' : 'assist';
+      if (mode === 'assist' && !window.confirm('ASSIST — let the app propose real trades?\n\nWhen a setup fires you get a ticket with entry, stop, target and size. NOTHING is sent to the broker until you approve that specific ticket.\n\nEvery approval and refusal is recorded.')) return true; // declined: nothing to send, and not a connection failure
+      // The server answers with autonomy-status; the switch only moves on that reply.
+      return fire({ type: 'autonomy-set', mode: mode, by: 'anoop' });
+    },
+// -----
+    confirmTicket: function (t) { if (!t) return false; fire({ type: 'trade-confirm-request', requestId: 'pp-' + Date.now(), sourceVerdictId: t.sourceVerdictId || null, side: t.side, symbol: t.symbol || null, qty: Number(t.size) || 0, stopPrice: t.stopPrice != null ? Number(t.stopPrice) : null, targetPrice: t.targetPrice != null ? Number(t.targetPrice) : null, proposedAtMs: t.proposedAtMs != null ? Number(t.proposedAtMs) : null, proposedPrice: t.proposedPrice != null ? Number(t.proposedPrice) : null }); return true; },
+// -----
+    // B7: same server check as the Classic panel; the ticket still needs Confirm.
+// -----
+    offerTicket: function (t) { return fire(Object.assign({ type: 'panel-order-request' }, t)); },
+// -----
+        case 'trade-ticket-suggested': if (window.PP_CLOUD) break; call(function (u) { if (u.setTicket) u.setTicket(m); u.notify('🎫 Trade ticket: ' + String(m.side || '').toUpperCase() + ' ' + m.size + (m.symbol ? ' ' + m.symbol : '') + ' — confirm or dismiss.', 'warn'); }); break;
+// -----
+        case 'trade-confirm-result': if (m.success) {
+          if (m.verified === false) alertUser('⚠ Order submitted but NOT CONFIRMED: ' + (m.submittedLabel || '') + ' — check the broker panel manually.', 'warn', 'tc');
+          else alertUser('✅ Order submitted: ' + (m.submittedLabel || '') + (m.verifyDetail ? ' (' + m.verifyDetail + ')' : ''), undefined, 'tc');
+        } else alertUser('❌ Order failed: ' + (m.error || 'no reason given'), 'warn', 'tc'); refreshState(); break;
+        case 'trade-confirm-rejected': alertUser('🚫 BLOCKED: ' + (m.reason || 'rejected by the server-side rules check'), 'warn', 'tc'); break;
+// -----
+        case 'autonomy-status': window.PP_AUTONOMY = m; call(function (u) { if (u.setWho) u.setWho(m.mode === 'off' ? 'YOU' : 'PARTNER'); if (u.bump) u.bump(); }); break;
+
+// ===== removed from app/renderer/design/ui_kits/payoutpartner/Workspace live.html =====
+const [who,setWho]=React.useState('YOU');
+// -----
+const [ticket,setTicket]=React.useState(null);const [ticketHidden,setTicketHidden]=React.useState(false);React.useEffect(()=>{setTicketHidden(false);},[ticket]);
+// -----
+goTab:t=>setTab(t),bump,setWho,
+// -----
+,setTicket,debrief:
+// -----
+  const liveWho=w=>{if(w===who)return;const A=window.PP_AUTONOMY;if(w==='PARTNER'&&A&&A.disabled){notify('ℹ '+(A.summary||'Autonomy is disabled on this install.'));return;}if(!window.PPLiveAct.setAutonomy(w))notify('⚠ Not connected — the mode was not changed.','warn');};
+// -----
+    {!window.PP_CLOUD&&ticket&&ticketHidden&&<div role="alert" style={{position:'absolute',top:64,left:'50%',transform:'translateX(-50%)',zIndex:70,background:'var(--amber)',color:'#000',fontWeight:700,fontSize:12.5,padding:'6px 14px',borderRadius:'var(--radius-btn)',display:'flex',gap:10,alignItems:'center'}}>TRADE TICKET PENDING<button onClick={()=>setTicketHidden(false)} style={{fontFamily:'inherit',cursor:'pointer'}}>Open</button></div>}
+// -----
+    {!window.PP_CLOUD&&ticket&&!ticketHidden&&<V2Sheet title="Trade ticket" onClose={()=>setTicketHidden(true)} width={460}><div style={{fontSize:13,lineHeight:1.6}}><div style={{display:'flex',gap:10,alignItems:'baseline',marginBottom:10}}><b style={{fontSize:20,fontFamily:'var(--font-mono)',color:ticket.side==='sell'?'var(--red)':'var(--green)'}}>{String(ticket.side||'').toUpperCase()}</b><span style={{fontFamily:'var(--font-mono)',fontSize:16}}>{ticket.size} {ticket.symbol||''}</span></div>{ticket.stopPrice!=null&&<div>Stop: <b style={{fontFamily:'var(--font-mono)'}}>{ticket.stopPrice}</b></div>}{ticket.targetPrice!=null&&<div>Target: <b style={{fontFamily:'var(--font-mono)'}}>{ticket.targetPrice}</b></div>}<div style={{fontSize:11.5,color:'var(--text-dim)',marginTop:8}}>Nothing is sent until you confirm. Every confirm and refusal is recorded.</div><div style={{display:'flex',gap:8,marginTop:16}}><button onClick={()=>{window.PPLiveAct.confirmTicket(ticket);setTicket(null);notify('Ticket sent — the server enforces every rule before any order.');}} style={{...v2.chip,height:34,flex:1,background:'var(--accent)',color:'var(--accent-active-text)',fontWeight:700,border:'none'}}>✓ Confirm</button><button onClick={()=>{setTicket(null);notify('Ticket dismissed.');}} style={{...v2.chip,height:34,flex:1}}>Dismiss</button></div></div></V2Sheet>}
+// -----
+ who={who} setWho={LIVE?w=>{if(window.PPLiveAct.setAutonomy(w))setWho(w);}:setWho}
+// -----
+ who={who} setWho={LIVE?liveWho:setWho}
+
+// ===== removed from app/renderer/design/ui_kits/payoutpartner/v2-left.jsx =====
+    {!window.PP_CLOUD&&<div data-tour="who" title={who==='PARTNER'?'PARTNER: the app proposes tickets; nothing is sent without your click.':'YOU: you place every trade.'} style={{display:'flex',alignItems:'center',gap:8,flexShrink:0,marginBottom:12}}><VSeg options={['YOU','PARTNER']} value={who} onChange={setWho||(()=>{})} size={11}/><span style={{...v2.k,fontSize:10.5,lineHeight:1.2}}>{who==='PARTNER'?'tickets need your click':'you place trades'}</span></div>}
+    {L&&<PPControlLine/>}
+
+// -----
+hidden,who='YOU',setWho,feed,
+// -----
+mode:'You / Partner',
+
+// ===== removed from app/renderer/design/ui_kits/payoutpartner/v3-daily.jsx =====
+function PPControlLine(){const A=window.PP_AUTONOMY;if(!A)return null;const b=A.blockers||[];
+  return <div title={A.summary} style={{...v2.k,fontSize:10.5,margin:'-8px 0 12px',color:b.length?'var(--amber)':undefined}}>{b.length?'Held back: '+b.join('; '):(A.livePlaybooks||[]).length?'Live playbooks: '+A.livePlaybooks.join(', '):null}</div>;}
+
+
+// ===== offer-a-ticket and trade-ticket labels =====
+v3-parity.jsx: /* B7: turn a sized manual ticket into a Confirm-gated ticket. */
+function PPOfferTicket({notify}){const [side,setSide]=React.useState('buy'),[size,setSize]=React.useState(''),[stop,setStop]=React.useState(''),[target,setTarget]=React.useState('');
+  const offer=()=>{const n=Number(size);if(!Number.isInteger(n)||n<1){notify&&notify('⚠ Size must be a whole number of 1 or more.','warn');return;}
+    const sent=window.PPLiveAct.offerTicket({side,size:n,stop:stop===''?null:Number(stop),target:target===''?null:Number(target)});
+    notify&&notify(sent?'Ticket offered. Nothing is placed until you confirm it.':'⚠ Not connected, so no ticket was offered.',sent?undefined:'warn');};
+  if(window.PP_CLOUD)return null;return <Fold title="Offer a ticket" sub="Raises a ticket for your Confirm"><div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(110px,1fr))',gap:8,marginBottom:8}}>
+    <div><div style={vlbl}>Side</div><div style={{display:'flex',gap:4}}><button onClick={()=>setSide('buy')} style={ppBtn(side==='buy')}>Buy</button><button onClick={()=>setSide('sell')} style={ppBtn(side==='sell')}>Sell</button></div></div>
+    <label><div style={vlbl}>Size</div><input aria-label="Ticket size" value={size} onChange={e=>setSize(e.target.value)} inputMode="numeric" style={vin}/></label>
+    <label><div style={vlbl}>Stop</div><input aria-label="Ticket stop" value={stop} onChange={e=>setStop(e.target.value)} inputMode="decimal" style={vin}/></label>
+    <label><div style={vlbl}>Target</div><input aria-label="Ticket target" value={target} onChange={e=>setTarget(e.target.value)} inputMode="decimal" style={vin}/></label>
+  </div><button onClick={offer} style={ppBtn(true)}>Offer ticket</button></Fold>;}
+
+// -----
+v2-tabs.jsx: function PPTodayTicket(){if(window.PP_CLOUD)return null;return <Fold title="Trade ticket" sub="Manual size from your stop" aside={<span style={{fontSize:11,color:'var(--text-dim)',fontWeight:700}}>MANUAL</span>}><ManualTicket/><div style={{...v2.k,marginTop:8}}>A playbook setup can also write a ticket here — both are sized server-side. Orders from the app are <b>off</b> on this test build; you place trades in {window.ppFeedName()} and the app reads them back.</div></Fold>;}
+// -----
+v2-tabs.jsx:         <PPOfferTicket notify={notify}/>
+
+// -----
+v2-tabs.jsx: <PPCoachNote notify={notify}/><PPOfferTicket notify={notify}/>
+// -----
+v3-tabs5.jsx: <PPTodayTicket/>{L&&<PPOfferTicket notify={notify}/>}
+// -----
+v3-desk-controls.jsx: 'Trade ticket','Offer a ticket',
+// -----
+v3-desk-controls.jsx: list.filter(t=>!(window.PP_CLOUD&&(t==='Trade ticket'||t==='Offer a ticket')))
+
+// ===== demo-mode tickets (v2-tabs.jsx, v3-chat.jsx) =====
+{L?<PPTodayTicket/>:<>
+    <Fold title="Trade ticket" sub={T.side+' '+T.qty+' · '+T.playbook} aside={<span style={{fontSize:11,color:'var(--amber)',fontWeight:700}}>AWAITING CONFIRM</span>}>
+      <div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:12}}><Figure label="Entry" value={T.entry.toFixed(2)} size={15}/><Figure label="Stop" value={T.stop.toFixed(2)} color="var(--red)" size={15}/><Figure label="Target" value={T.target.toFixed(2)} color="var(--green)" size={15}/><Figure label="Risk / reward" value={'$'+T.risk+' / $'+T.reward} size={15}/></div>
+      <div style={{display:'flex',gap:8,marginTop:12}}><button onClick={()=>notify('🔒 Sample ticket — nothing is sent. Real tickets come from a Judge GO.')} style={{...v2.chip,background:'var(--accent)',color:'var(--accent-active-text)',border:'none',height:34,fontWeight:600}}>Confirm to place</button><button onClick={()=>notify('Ticket dismissed.')} style={{...v2.chip,height:34}}>Dismiss</button></div>
+      <div style={{...v2.k,marginTop:8}}>Nothing is sent without your click. Only available in ASSIST.</div></Fold>
+    </>}
+// -----
+function TicketCard({notify,onDone}){const T=PP.ticket;const [s,setS]=React.useState(null);
+  if(s)return <Card3 accent={s==='placed'?'var(--green)':'var(--text-dim)'} title="Trade ticket"><div style={{fontSize:13}}>{s==='placed'?'Placed: '+T.side+' '+T.qty+' MNQ with stop and target. Logged to the ledger.':'Ticket dismissed.'}</div></Card3>; // futures-history (sample cards)
+  return <Card3 accent="var(--amber)" title="Trade ticket · awaiting confirm"><div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8,marginBottom:8}}>{[['Entry',T.entry.toFixed(2),''],['Stop',T.stop.toFixed(2),'var(--red)'],['Target',T.target.toFixed(2),'var(--green)'],['R / R','$'+T.risk+' / $'+T.reward,'']].map(([l,v,c])=><div key={l}><div style={{fontSize:10.5,color:'var(--text-dim)'}}>{l}</div><div style={{fontFamily:'var(--font-mono)',fontWeight:600,color:c||'var(--text)'}}>{v}</div></div>)}</div><div style={{display:'flex',gap:8}}><button onClick={()=>{notify&&notify('🔒 Sample ticket — nothing is sent. Real tickets come from a Judge GO or the trade panel.');}} style={{fontFamily:'inherit',fontSize:12.5,fontWeight:600,padding:'8px 12px',borderRadius:'var(--radius-btn)',border:'none',background:'var(--accent)',color:'var(--accent-active-text)',cursor:'pointer'}}>Confirm to place</button><button onClick={()=>setS('no')} style={{fontFamily:'inherit',fontSize:12.5,padding:'8px 12px',borderRadius:'var(--radius-btn)',border:'1px solid var(--border)',background:'var(--surface2)',color:'var(--text)',cursor:'pointer'}}>Dismiss</button></div><div style={{fontSize:11,color:'var(--text-dim)',marginTop:8}}>Nothing is sent without your click.</div></Card3>;}
+// -----
+  if(/log|ticket|place|buy|sell|long|short/.test(q))return {type:'coach',text:'Here is the ticket from your pre-marked zone on '+(PP.activeInstrument||window.SizeWords.defaultSymbol())+'. ✅ Confirm to place — nothing goes without your click.',card:'ticket'};

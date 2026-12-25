@@ -1,0 +1,169 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="Workspace v3 — chat-centered" subtitle="Jessi chat is the center & primary surface; account panel left; tabs open over the chat; 5 skins" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>PayoutPartner</title>
+<link rel="stylesheet" href="../../styles.css">
+<style>.pp-sk{display:flex;flex-direction:column;height:100%}.pp-sk i{display:block;background:var(--surface3,#ddd);border-radius:6px;animation:pp-sk 1.2s ease-in-out infinite alternate}.pp-sk-bar{height:56px;flex:none;display:flex;gap:12px;align-items:center;padding:0 18px;border-bottom:1px solid var(--border,#ccc)}.pp-sk-main{flex:1;display:flex;min-height:0}.pp-sk-left{width:290px;flex:none;box-sizing:border-box;padding:18px;display:flex;flex-direction:column;gap:14px;border-right:1px solid var(--border,#ccc)}.pp-sk-chat{flex:1;padding:24px;display:flex;flex-direction:column;gap:14px}@keyframes pp-sk{from{opacity:.45}to{opacity:1}}@media (prefers-reduced-motion:reduce){.pp-sk i{animation:none}}html,body{height:100%;margin:0;overflow:hidden}body{font-family:var(--font-ui);background:var(--bg);color:var(--text)}#root{height:100%}@keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}@keyframes v3in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}[role=button]:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style></head>
+<body><div id="root"><div class="pp-sk" role="status" aria-label="Loading PayoutPartner"><div class="pp-sk-bar"><i style="width:130px;height:18px"></i><i style="width:200px;height:18px;margin-left:auto"></i></div><div class="pp-sk-main"><div class="pp-sk-left"><i style="width:60%;height:12px"></i><i style="width:75%;height:34px"></i><i style="height:4px"></i><i style="height:70px"></i><i style="height:70px"></i><i style="height:120px"></i></div><div class="pp-sk-chat"><i style="width:40%;height:14px"></i><i style="width:80%;height:14px"></i><i style="width:65%;height:14px"></i></div></div></div></div>
+<script src="../../vendor/react.development.js"></script>
+<script src="../../vendor/react-dom.development.js"></script>
+<script src="../../vendor/babel.min.js"></script>
+<script src="../../ds-bundle.js"></script>
+<script src="/size-words.js"></script><script src="/checklist-logic.js"></script><script src="/armed-detectors.js"></script><script src="defaults.js"></script><script src="plan-banner.js"></script><script src="replay-banner.js"></script><script src="live-data.js"></script><script src="last-place.js"></script><script src="refresh-key.js"></script><script src="position-summary.js"></script>
+<script src="live-ws.js"></script>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="Maru.jsx"></script>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="AccountPicker.jsx"></script>
+<script type="text/babel" src="TabJournal.jsx"></script>
+<script type="text/babel" src="TabMoney.jsx"></script>
+<script type="text/babel" src="Clean.jsx"></script>
+<script type="text/babel" src="v2-shell.jsx"></script>
+<script type="text/babel" src="v2-left.jsx"></script>
+<script type="text/babel" src="v2-tabs.jsx"></script>
+<script type="text/babel" src="v2-journal.jsx"></script>
+<script type="text/babel" src="v3-daily.jsx"></script>
+<script type="text/babel" src="v3-real.jsx"></script>
+<script type="text/babel" src="v3-parity.jsx"></script>
+<script type="text/babel" src="v3-payout.jsx"></script>
+<script type="text/babel" src="v3-chat.jsx"></script>
+<script type="text/babel" src="v3-rulebook.jsx"></script>
+<script src="scorecard-facts.js"></script>
+<script type="text/babel" src="v3-receipts.jsx"></script>
+<script type="text/babel" src="v3-scorecard.jsx"></script>
+<script type="text/babel" src="v3-strip.jsx"></script>
+<script type="text/babel" src="v3-thread.jsx"></script>
+<script type="text/babel" src="v3-brains.jsx"></script>
+<script type="text/babel" src="v3-datafolder.jsx"></script>
+<script type="text/babel" src="v3-accounts.jsx"></script>
+<script type="text/babel" src="v3-morning.jsx"></script>
+<script type="text/babel" src="v3-levels.jsx"></script>
+<script src="rail-state.js"></script>
+<script src="cockpit.js"></script>
+<script src="trade-rules.js"></script>
+<script type="text/babel" src="v3-rail.jsx"></script>
+<script type="text/babel" src="v3-desk.jsx"></script>
+<script type="text/babel" src="v3-tabs5.jsx"></script>
+<script src="race-math.js"></script>
+<script type="text/babel" src="v3-race.jsx"></script>
+<script type="text/babel" src="v3-desk-controls.jsx"></script>
+<script type="text/babel" src="v3-last-session.jsx"></script>
+<script type="text/babel" src="v2-tour.jsx"></script>
+<script type="text/babel">
+const SKIN_CLASS={original:{light:'',dark:'theme-dark'},cream:{light:'skin-cream',dark:'skin-cream-dark'},white:{light:'skin-white',dark:'skin-white-dark'},maru:{light:'skin-maru',dark:'skin-maru-dark'},cockpit:{light:'skin-cockpit-light',dark:'skin-cockpit'}};
+const q=new URLSearchParams(location.search);
+const TWEAK_DEFAULTS=/*EDITMODE-BEGIN*/{"skin":"maru","mode":"light","state":"normal","chatSize":"L"}/*EDITMODE-END*/;
+// One broken tab must never blank the whole desk (guards, kill bar, chat stay up).
+class TabBoundary extends React.Component{constructor(p){super(p);this.state={err:null};}static getDerivedStateFromError(e){return {err:e};}componentDidCatch(e){console.error('[tab crashed]',e);}
+  render(){if(this.state.err)return <div role="alert" style={{margin:'24px 0',padding:'14px 16px',border:'1px solid var(--red)',background:'var(--red-tint)',fontSize:13}}><b>This tab hit an error and was stopped</b> — the rest of the desk is still live. <div style={{fontFamily:'var(--font-mono)',fontSize:11.5,marginTop:6,color:'var(--text-mid)'}}>{String(this.state.err&&this.state.err.message||this.state.err)}</div><button onClick={()=>this.setState({err:null})} style={{marginTop:8}}>Try again</button></div>;return this.props.children;}}
+function App(){
+  const [t,setTweak]=useTweaks(TWEAK_DEFAULTS);
+  const skin=q.get('skin')||t.skin,state=q.get('state')||t.state;const [mode,setMode]=React.useState(()=>{try{return q.get('mode')||localStorage.getItem('pp.mode')||t.mode;}catch(e){return q.get('mode')||t.mode;}});const changeMode=v=>{setMode(v);try{localStorage.setItem('pp.mode',v);}catch(e){}setTweak('mode',v);};
+  // 2026-11-04 5 tabs: an old tab name (a link, a saved URL, a chat chip) opens its new home.
+  // Land where they left off (2026-11-19): ?tab= wins, then the screen they were last on, then chat. The screen
+  // is remembered on every change — including going back to chat, which is a choice like any other.
+  const [tab,setTabRaw]=React.useState(ppTabOf(window.PPLastPlace.openAt({asked:q.get('tab'),home:'chat',isKnown:t=>!!PP_TAB_MAP[ppTabOf(t)]})));
+  const setTab=t=>{const v=ppTabOf(t);window.PPLastPlace.remember(v);setTabRaw(v);};
+  const [picker,setPicker]=React.useState(!q.has('embed')&&!q.has('tour'));React.useEffect(()=>{window.PPOpenPicker=()=>setPicker(true);window.PPOpenTable=()=>setPicker('table');},[]);
+  const [tour,setTour]=React.useState(q.has('tour')?0:null);
+  // One rulebook (2026-11-18): on a first visit (the desk's rulebook.seenAt is empty) the Rulebook opens as a pop-up once
+  // the account picker closes; Save or Not now marks it seen on the desk. rbPop: null = not known yet, true = open, false = closed.
+  const [rbPop,setRbPop]=React.useState(window.PP_LIVE&&!q.has('tour')?null:false);
+  const closeRulebook=()=>{window.PPLiveAct.markRulebookSeen();setRbPop(false);};
+  window.PPOpenRulebook=()=>setRbPop(true); // 2026-11-20: the daily keep-or-change chat card's Change button
+  // First visit (2026-11-12): the tour opens by itself once, after the account picker closes (and, live, after the Rulebook pop-up). "? Tour" in the top bar reopens it.
+  // Guide once per user (2026-11-19): live, the desk answers for the USER (its own flag + the cloud), so a second desk or a
+  // new browser does not open it again. A browser that saw it before this change tells the desk instead of re-showing it.
+  const guideAsked=React.useRef(false);
+  React.useEffect(()=>{if(picker||tour!=null||rbPop!==false||guideAsked.current)return;guideAsked.current=true;let local=false;try{local=!!localStorage.getItem('pp.tourSeen');}catch(e){}
+    const open=()=>{try{localStorage.setItem('pp.tourSeen','1');}catch(e){}if(window.PP_LIVE&&window.PPLiveAct.markGuideSeen)window.PPLiveAct.markGuideSeen();setTour(0);};
+    if(!(window.PP_LIVE&&window.PPLiveAct.getGuideSeen)){if(!local)open();return;}
+    if(local){window.PPLiveAct.markGuideSeen();return;}
+    window.PPLiveAct.getGuideSeen().then(seen=>{if(!seen)open();}).catch(()=>{});},[picker,rbPop]); // no answer: stay closed ("? Tour" opens it) rather than risk a repeat
+  const [acct,setAcct]=React.useState(PP.accounts[0]||{name:'No account yet',size:'50K',slot:'—',stage:'EVAL',balance:0,floor:0});const [stage,setStage]=React.useState(PP.accounts&&PP.accounts[0]&&PP.accounts[0].stage==='FUNDED'?'FUNDED':'EVAL');
+  const [who,setWho]=React.useState('YOU');const [inst,setInstRaw]=React.useState(PP.activeInstrument||'MNQ');const [fb,setFb]=React.useState(false);const setInst=s=>{if(window.PP_LIVE){window.PPLiveAct.setTradingRoot(s).then(r=>{setInstRaw(r.root);PP.activeInstrument=r.root;notify('📈 Trading '+r.root+'. Price, signals and levels now read '+r.root+'.');}).catch(e=>notify('ℹ '+e.message));return;}setInstRaw(s);PP.activeInstrument=s;const i=PP.instruments.find(x=>x.sym===s)||{};notify('📈 Now reading '+s+(i.name?' · '+i.name:'')+' — figures update to this instrument.');};const [feed,setFeed]=React.useState(window.PP_LIVE?'unknown':'ok');
+  const [guards,setGuards]=React.useState(window.PP_LIVE?PP.guards.map(g=>({...g,state:'blind',detail:'waiting for the server…'})):PP.guards);const [inTrade,setInTrade]=React.useState(null);const [server,setServer]=React.useState('connecting');const setGuard=(id,st)=>setGuards(g=>g.map(x=>x.id===id?{...x,state:st}:x));
+  // Asks the desk for its rulebook once the picker is closed; retried when the server connection changes.
+  React.useEffect(()=>{if(!window.PP_LIVE||picker||rbPop!==null)return;window.PPLiveAct.getRulebook().then(d=>{if(d)setRbPop(!d.seenAt);}).catch(()=>{});},[picker,server]);
+  const [,bump]=React.useReducer(x=>x+1,0);const [full,setFull]=React.useState(false);const [settings,setSettings]=React.useState(false);const [recap,setRecap]=React.useState(false);const [ticket,setTicket]=React.useState(null);const [ticketHidden,setTicketHidden]=React.useState(false);React.useEffect(()=>{setTicketHidden(false);},[ticket]);
+  const [toasts,setToasts]=React.useState([]);const toastTimers=React.useRef({});const notify=(text,tone,slot)=>{const key=slot||((tone||'')+'|'+text),timers=toastTimers.current;clearTimeout(timers[key]);setToasts(x=>x.some(y=>y.key===key)?x.map(y=>y.key===key?{...y,text,tone}:y):[...x.slice(-4),{id:Math.random(),key,text,tone}]);timers[key]=setTimeout(()=>{delete timers[key];setToasts(x=>x.filter(y=>y.key!==key));},tone==='warn'?90000:20000);};
+  const [clock,setClock]=React.useState('19:42:10');const [price,setPrice]=React.useState(PP.instrument.price);
+  const [today,setToday]=React.useState(window.PP_LIVE?PP.today:{pnl:180,peak:210,trough:-20,n:2});
+  const [msgs,setMsgs]=React.useState([{type:'coach',text:window.PP_LIVE?('Live data loaded for '+(PP.accounts[0]&&PP.accounts[0].name||'your account')+'. Ask me anything - I read your live account, rules and chart.'):'Good session so far — 2 trades, plan followed, a Body day. Ask me anything about your numbers, a trade, or the live chart. I can also run the checklist or log a trade right here.',replies:window.PP_CLOUD?['Run checklist','Log a trade']:['Run checklist','Pull live reading','Log a trade']}]);
+  React.useEffect(()=>{document.documentElement.className=SKIN_CLASS[skin][mode];},[skin,mode]);
+  React.useEffect(()=>{if(q.has('embed')||window.PP_LIVE)return;const i=setInterval(()=>{setClock(new Date().toTimeString().slice(0,8));setPrice(p=>Math.round((p+(Math.random()-.5)*1.5)*4)/4);setToday(d=>{const p=Math.round(d.pnl+(Math.random()-.48)*10);return {...d,pnl:p,peak:Math.max(d.peak,p),trough:Math.min(d.trough,p)};});},1800);return()=>clearInterval(i);},[]);
+  React.useEffect(()=>{if(state==='breached')setMsgs(m=>[...m,{type:'warn',text:'Floor touched at 19:42 IST. This account is now an Elder. Write its lesson; 3 sessions on sim before the earned gate opens.'}]);if(state==='near')setMsgs(m=>[...m,{type:'warn',text:'Cushion is $310. One full stop ends the account. Smallest size or stop.'}]);},[state]);
+  React.useEffect(()=>{if(!window.PP_LIVE)return;const tick=()=>setClock(new Date(Date.now()+5.5*3600e3).toISOString().slice(11,19));tick();const i=setInterval(tick,1000);return()=>clearInterval(i);},[]);
+  React.useEffect(()=>{window.PPGoTab=t=>setTab(t);if(window.PPLiveBind)window.PPLiveBind({goTab:t=>setTab(t),bump,setWho,setAcct:x=>{setAcct(a=>({...a,...x}));if(x.stage&&x.stage!=='BREACHED')setStage(x.stage==='FUNDED'?'FUNDED':'EVAL');},setLastExit:x=>{PP.lastExit=x;bump();},setFeed,setGuards,setPrice,setToday,notify,setInTrade,setServer,setTf:t=>{PP.instrument.tf=t;bump();},setTicket,debrief:text=>{setMsgs(m=>[...m,{type:'coach',text,local:true}]);setTab('chat');},thread:msg=>{setMsgs(m=>{const i=m.findIndex(z=>z.id&&z.id===msg.id);if(i<0)return [...m,Object.assign({},msg,{local:true})];const c=m.slice();c[i]=Object.assign({},c[i],msg,{local:true});return c;});},setInst:s=>{if(!s)return;setInstRaw(p=>p===s?p:s);PP.activeInstrument=s;}});},[]);
+  const LIVE=!!window.PP_LIVE;const NW=what=>notify('🔒 '+what+' is not wired to the app yet — nothing was changed. Do it in '+window.ppFeedName()+' for now.','warn');window.PPNotify=notify;window.PPNotWired=NW;
+  const go=v=>setTab(v);
+  // F1: the switch asks the server; it only moves when autonomy-status comes back (live-ws.js).
+  const liveWho=w=>{if(w===who)return;const A=window.PP_AUTONOMY;if(w==='PARTNER'&&A&&A.disabled){notify('ℹ '+(A.summary||'Autonomy is disabled on this install.'));return;}if(!window.PPLiveAct.setAutonomy(w))notify('⚠ Not connected — the mode was not changed.','warn');};
+  const readOnly=state==='breached'||(LIVE&&acct&&acct.stage==='BREACHED');
+  // F9: archive first, then reset. Same outcome as the classic slot actions.
+  const liveAccountAction=a=>{if(window.__ppAcctBusy)return;const row=(PP.accounts||[]).find(x=>x.active);if(!row){notify('⚠ No active account — open the account picker first.','warn');return;}
+    const finish=(p,done)=>{window.__ppAcctBusy=true;notify('Archiving '+(row.name||'this account')+'…');p.then(r=>{notify(done+(r&&r.cost&&r.cost.matched?'':' ⚠ No matching fee row — add it in the Cost ledger.'),r&&r.cost&&r.cost.matched?undefined:'warn');setTimeout(()=>location.reload(),2500);}).catch(e=>{window.__ppAcctBusy=false;notify('⚠ '+a+' failed: '+(e&&e.message||e),'warn');});};
+    if(a==='First payout'){const amt=window.prompt('Payout amount ($):');if(!amt)return;const n=Number(amt);if(!isFinite(n)||n<=0){notify('⚠ Enter a positive amount.','warn');return;}if(!window.confirm('Record a payout of $'+n+' on '+(row.name||'this account')+'?\n\nThis archives the period and resets the ledger for the next one. A snapshot is saved first. The account stays FUNDED.'))return;finish(window.PPLiveAct.acctPaidOut(row,n),'💰 Payout recorded and period archived.');}
+    else if(a==='Cleared → Funded'){if(!window.confirm('Mark '+(row.name||'this account')+' as CLEARED and move it to FUNDED?\n\nThis archives the eval and starts funded with a clean ledger. A snapshot is saved first.'))return;finish(window.PPLiveAct.acctCleared(row),'🎯 Eval archived — this account is now FUNDED.');}
+    else if(a==='Eval breached'||a==='Funded breached'){if(!window.confirm(a+' — on '+(row.name||'this account')+'?\n\nThis archives its history, marks the fee BLOWN and resets the slot. A snapshot is saved first.'))return;finish(window.PPLiveAct.acctBreached(row),'📉 Breach recorded and history archived.');}
+    else notify('ℹ '+a+' is not a V3 action yet.');};
+  const tabMeta=PP_TAB_MAP[tab]||{label:'',q:''};
+  const Body=({money:PPMoneyTab,process:PPProcessTab,market:PPMarketTab,setup:PPSetupTab,accounts:PPAccountsTab}[tab])||PPMarketTab;
+  const Chat=typeof V3Chat!=='undefined'?V3Chat:(()=>null);
+  const chatPanel=<Chat msgs={msgs} setMsgs={setMsgs} notify={notify} go={go}/>;
+  // 2026-11-04: all five tabs are the desk, so every tab can be customized.
+  const isDesk=!!PP_TAB_MAP[tab];
+  const [deskCust,setDeskCust]=React.useState(false);React.useEffect(()=>setDeskCust(false),[tab]);
+  const panelMax=1360;
+  let tabPanel=null;
+  if(tab!=='chat'){
+    const BodyC=Body||PPMarketTab;
+    tabPanel=(
+        <main style={{flex:1,minWidth:0,display:'flex',flexDirection:'column',animation:'v3in .18s ease-out',borderLeft:'1px solid var(--border)'}}>
+          <div style={{flex:'none',display:'flex',alignItems:'center',gap:12,padding:'10px 20px',borderBottom:'1px solid var(--border)',background:'var(--panel)'}}>
+            <span style={{fontFamily:'var(--font-display)',fontWeight:'var(--display-weight)',letterSpacing:'var(--display-tracking)',fontSize:15}}>{tabMeta.label}</span><span style={{fontSize:12.5,color:'var(--text-mid)'}}>{tabMeta.q}</span>
+            <span style={{flex:1}}></span>
+            {LIVE&&isDesk&&<button onClick={()=>setDeskCust(x=>!x)} aria-pressed={deskCust} style={deskCust?{...v2.chip,height:30,background:'var(--accent)',borderColor:'var(--accent)',color:'var(--accent-active-text, #fff)',fontWeight:600}:{...v2.chip,height:30}}>{deskCust?'Done':'⚙ Customize'}</button>}
+            <button onClick={()=>window.open(location.pathname+'?tab='+tab,'_blank')} style={{...v2.chip,height:30}}>↗ New window</button>
+            <button onClick={()=>setTab('chat')} style={{...v2.chip,height:30}}>✕ Back to chat</button>
+          </div>
+          <div key={tab} style={{flex:1,overflow:'auto',pointerEvents:readOnly?'none':'auto'}}>
+            <div style={{maxWidth:panelMax,margin:'0 auto',padding:'4px 32px 40px'}}>{state==='loading'?<div style={{paddingTop:24}}><Loading/></div>:<TabBoundary key={tab}>{isDesk?<PPDesk tab={tab} scopes={PP_TAB_SCOPES[tab]} open customizing={deskCust} setCustomizing={setDeskCust}><BodyC state={state} notify={notify} today={today} go={go} acct={acct}/></PPDesk>:<BodyC state={state} notify={notify} today={today} go={go} acct={acct}/>}</TabBoundary>}</div>
+          </div>
+        </main>);
+  }
+  return <div style={{height:'100%',display:'flex',flexDirection:'column',position:'relative'}}>
+    {window.PPStripButton&&<PPStripButton/>}
+    {LIVE&&<PPReceiptsLoader/>}
+    {(()=>{const pr=window.PP_NT8_PROBLEM!==undefined?window.PP_NT8_PROBLEM:(window.PP_SNAP&&window.PP_SNAP.nt8&&window.PP_SNAP.nt8.problem);return pr?<div role="alert" style={{background:'var(--red)',color:'#fff',padding:'8px 16px',fontSize:13,fontWeight:600}}>⚠ {pr}</div>:null;})()}
+    <V2Alarms feed={feed} guards={guards} onRepair={()=>{if(window.PPLiveAct)window.PPLiveAct.repairBrokerPanel();notify(window.ppFeedName()!=='TradingView'?'Re-reading your '+window.ppFeedName()+' account. Guards update from the live feed.':'Re-reading the broker panel — guards will update from the live feed.');}}/>
+    {!full&&<V2TopBar acct={acct} stage={stage} onAccount={()=>setPicker(true)} tab={tab} setTab={setTab} tabs={PP_TABS5} price={price} clock={clock} who={who} setWho={LIVE?w=>{if(window.PPLiveAct.setAutonomy(w))setWho(w);}:setWho} guards={guards} setGuard={LIVE?(id)=>{if(id==='size'){window.PPLiveAct.guardToggle('size');}else{notify('ℹ Stop / Protection guards are set from rules.json (Settings → Trading) — no runtime switch, matching Classic. Live status is shown on the chip.');}}:setGuard} feed={feed} setFeed={setFeed} onSettings={()=>setSettings(true)} notify={notify} onTour={()=>setTour(0)} onRulebook={LIVE?()=>setRbPop(true):null} onFull={()=>setFull(true)} full={full} inst={inst} setInst={setInst} mode={mode} onToggleMode={()=>changeMode(mode==='light'?'dark':'light')} onFeedback={()=>setFb(true)}/>}
+    {!full&&LIVE&&<div data-tour="level-watch"><PPStatusRail t={inTrade} today={today} onTab={setTab}/></div>}
+    {server==='down'&&<div role="alert" style={{background:'var(--red)',color:'#fff',fontWeight:800,fontSize:12.5,letterSpacing:'.06em',textAlign:'center',padding:'7px',animation:'rf-pulse 1.1s ease-in-out infinite'}}>⚠ PAYOUTPARTNER SERVER NOT RESPONDING — NOTHING ON THIS SCREEN IS LIVE — reconnecting…</div>}
+    {!LIVE&&inTrade&&<V2InTradeOpen t={inTrade} hide={()=>setInTrade(null)}/>}
+    {readOnly&&<div role="alert" style={{background:'var(--red)',color:'#fff',fontWeight:600,fontSize:12.5,textAlign:'center',padding:'6px'}}>{LIVE?'Account breached · read-only · use ⇄ Account to start fresh':'Account breached · read-only · moved to Elders and logged to Costs'}</div>}
+    {LIVE&&<PPRulesBanner onFix={()=>setTab('rules')}/>}
+    <div style={{flex:1,display:'flex',minHeight:0}}>
+      {!full&&<V2Left acct={acct} stage={stage} state={state} today={today} who={who} setWho={LIVE?liveWho:setWho} feed={feed} guards={guards} server={server} onEndSession={LIVE?()=>{window.PPLiveAct.endSessionReview();notify('Writing your session review. It will appear in the chat.');setTab('chat');}:()=>{setRecap(true);notify('Session ended — opening the day recap.');}} onEndDay={LIVE?()=>{if(!confirm('End day & save a snapshot for '+acct.name+'?'))return;window.PPLiveAct.endDay().then(r=>notify('📁 Day closed for '+acct.name+' — saved'+(r.path?' to '+r.path:'')+'.')).catch(e=>notify('⚠ End day failed: '+e.message,'warn'));}:()=>notify('Day saved: snapshot for 24/10/2026 written to '+acct.name+'.')} onMarkExit={LIVE?()=>{window.PPLiveAct.markExit()?notify('📍 Marking your last exit on the chart'):notify('⚠ Not connected','warn');}:()=>notify('Last exit 20419.00 drawn on the chart.')} onAccountAction={LIVE?liveAccountAction:a=>{if(confirm(a+' — on '+acct.name+'?'))notify(a+' recorded for '+acct.name+'.');}} onNewsChart={LIVE?()=>{window.PPLiveAct.markNews()?notify('📍 Marking today’s red-folder times on the chart…'):notify('⚠ Not connected','warn');}:()=>notify('Today’s red-folder times drawn on the chart.')}/>}
+      <div style={{flex:1,minWidth:0,display:'flex',position:'relative'}}>{tab==='chat'?chatPanel:tabPanel}{LIVE&&<PPCockpit guards={guards} notify={notify} tab={tab}/>}</div>
+    </div>
+    {fb&&<V2Feedback onClose={()=>setFb(false)} notify={notify} screen={tab}/>}
+    {LIVE&&full&&<PPSessionClock corner/>}
+    <V2Toasts items={toasts} onClose={id=>setToasts(x=>x.filter(y=>y.id!==id))}/>
+    {picker&&<AccountPicker table={picker==='table'} onPick={a=>{setAcct(a.name?a:{...a,name:'Slot '+a.slot});setStage(a.stage==='FUNDED'?'FUNDED':'EVAL');setPicker(false);}} onClose={()=>setPicker(false)}/>}
+    {settings&&<V2Settings onClose={()=>setSettings(false)} skin={skin} setSkin={v=>setTweak('skin',v)} mode={mode} setMode={changeMode}/>}
+    {recap&&<V2Recap onClose={()=>setRecap(false)} today={today}/>}
+    {!window.PP_CLOUD&&ticket&&ticketHidden&&<div role="alert" style={{position:'absolute',top:64,left:'50%',transform:'translateX(-50%)',zIndex:70,background:'var(--amber)',color:'#000',fontWeight:700,fontSize:12.5,padding:'6px 14px',borderRadius:'var(--radius-btn)',display:'flex',gap:10,alignItems:'center'}}>TRADE TICKET PENDING<button onClick={()=>setTicketHidden(false)} style={{fontFamily:'inherit',cursor:'pointer'}}>Open</button></div>}
+    {!window.PP_CLOUD&&ticket&&!ticketHidden&&<V2Sheet title="Trade ticket" onClose={()=>setTicketHidden(true)} width={460}><div style={{fontSize:13,lineHeight:1.6}}><div style={{display:'flex',gap:10,alignItems:'baseline',marginBottom:10}}><b style={{fontSize:20,fontFamily:'var(--font-mono)',color:ticket.side==='sell'?'var(--red)':'var(--green)'}}>{String(ticket.side||'').toUpperCase()}</b><span style={{fontFamily:'var(--font-mono)',fontSize:16}}>{ticket.size} {ticket.symbol||''}</span></div>{ticket.stopPrice!=null&&<div>Stop: <b style={{fontFamily:'var(--font-mono)'}}>{ticket.stopPrice}</b></div>}{ticket.targetPrice!=null&&<div>Target: <b style={{fontFamily:'var(--font-mono)'}}>{ticket.targetPrice}</b></div>}<div style={{fontSize:11.5,color:'var(--text-dim)',marginTop:8}}>Nothing is sent until you confirm. Every confirm and refusal is recorded.</div><div style={{display:'flex',gap:8,marginTop:16}}><button onClick={()=>{window.PPLiveAct.confirmTicket(ticket);setTicket(null);notify('Ticket sent — the server enforces every rule before any order.');}} style={{...v2.chip,height:34,flex:1,background:'var(--accent)',color:'var(--accent-active-text)',fontWeight:700,border:'none'}}>✓ Confirm</button><button onClick={()=>{setTicket(null);notify('Ticket dismissed.');}} style={{...v2.chip,height:34,flex:1}}>Dismiss</button></div></div></V2Sheet>}
+    {LIVE&&<PPDayStopOverlay/>}
+    {LIVE&&rbPop===true&&<V2Sheet title="Your Rulebook" onClose={closeRulebook} width={820}><PPRulebookLive asPopup notify={notify} onClose={closeRulebook}/></V2Sheet>}
+    {tour!=null&&<Tour step={tour} setStep={setTour} setTab={setTab} onClose={()=>setTour(null)}/>}
+    <TweaksPanel>
+      <TweakSection label="Theme"/>
+      <TweakRadio label="Mode" value={mode} options={['light','dark']} onChange={changeMode}/>
+      <TweakSection label="States"/>
+      <TweakSelect label="Account" value={state} options={[{value:'normal',label:'Normal'},{value:'empty',label:'Empty'},{value:'loading',label:'Loading'},{value:'near',label:'Close to floor'},{value:'breached',label:'Breached'},{value:'corrected',label:'Data corrected'}]} onChange={v=>setTweak('state',v)}/>
+      <TweakButton label="Guided tour" onClick={()=>setTour(0)}/>
+    </TweaksPanel>
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>

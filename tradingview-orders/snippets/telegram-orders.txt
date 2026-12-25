@@ -1,0 +1,141 @@
+// ===== removed from app/telegram-bot.js (order from a message, /close, /yes, /no) =====
+    // ── Trade description → confirmable order (2026-09-25) ───────────────
+    // "BUY 1 contract MNQ1! stop $300 target $600" is parsed into an order and
+    // held for a /yes confirmation — nothing is placed until /yes.
+    const order = this._parseTrade(text);
+    if (order && (order.stopUsd != null || order.targetUsd != null)) {
+      this.pending = { action: 'place', payload: order, at: Date.now() };
+      return this._sendChunked(chatId,
+        'Order: ' + order.side.toUpperCase() + ' ' + order.size + (order.symbol ? ' ' + order.symbol : '')
+        + (order.stopUsd != null ? ' · stop $' + order.stopUsd : '')
+        + (order.targetUsd != null ? ' · target $' + order.targetUsd : '')
+        + '\nReply /yes to place, /no to cancel.');
+    }
+
+
+// -----
+  _parseTrade(text) {
+    const s = String(text || '').toLowerCase();
+    const side = /\b(long|buy)\b/.test(s) ? 'buy' : /\b(short|sell)\b/.test(s) ? 'sell' : null;
+    if (!side) return null;
+    const sizeM = s.match(/(\d+)\s*(?:contracts?|lots?|\bcontract\b)/) || s.match(/(\d+)\s*(?:mnq|mgc)/);
+    if (!sizeM) return null;
+    const sym = /\bmgc\b/.test(s) ? 'MGC' : /\bmnq/.test(s) ? 'MNQ' : null;
+    const stopM = s.match(/\bstop(?:loss)?\s*(?:of\s*)?\$?\s*(\d+)/) || s.match(/\bsl\s*\$?\s*(\d+)/);
+    const targetM = s.match(/\btarget\s*(?:of\s*)?\$?\s*(\d+)/) || s.match(/\btp\s*\$?\s*(\d+)/);
+    return { side, size: Number(sizeM[1]), symbol: sym, stopUsd: stopM ? Number(stopM[1]) : null, targetUsd: targetM ? Number(targetM[1]) : null };
+  }
+
+  _cmdClose(chatId) {
+    if (!this.deps.tgFlatten) return this._sendChunked(chatId, 'Flatten is not available on this build — restart the app.');
+    this.pending = { action: 'close', at: Date.now() };
+    return this._sendChunked(chatId, 'I will CLOSE ALL current positions (flatten). Reply /yes to confirm, /no to cancel.');
+  }
+
+  async _cmdYes(chatId) {
+    if (!this.pending) return this._sendChunked(chatId, 'Nothing pending. Describe a trade or use /close first.');
+    const p = this.pending;
+    this.pending = null;
+    if (Date.now() - p.at > 5 * 60 * 1000) return this._sendChunked(chatId, 'That confirmation expired — please ask again.');
+    if (p.action === 'close') {
+      const r = await this.deps.tgFlatten();
+      return this._sendChunked(chatId, r.ok ? ('✅ ' + r.detail) : ('Refused: ' + r.reason));
+    }
+    if (p.action === 'place') {
+      const r = await this.deps.tgPlaceOrder(p.payload);
+      return this._sendChunked(chatId, r.ok ? ('✅ Order placed: ' + r.detail) : ('Refused: ' + r.reason));
+    }
+    return this._sendChunked(chatId, 'Unknown pending action.');
+  }
+
+
+// -----
+      case '/close':     return this._cmdClose(chatId);
+      case '/yes':       return this._cmdYes(chatId);
+      case '/no':        this.pending = null; return this._sendChunked(chatId, 'Cancelled.');
+
+// -----
+      '/close - close ALL current positions (then /yes)',
+
+// -----
+      'Describe an order to execute it: "buy 1 MNQ stop $300 target $600", then /yes.',
+
+// -----
+    this.pending = null;      // a /yes-confirmable action (close or place), with its expiry
+
+// -----
+includes tgAccountLine/tgLastTrades/tgFlatten/tgPlaceOrder
+
+// ===== removed from app/server.js (tgFlatten, tgPlaceOrder and their wiring) =====
+    async function tgFlatten() {
+      try {
+        const read = parseToolResult(await mcpBridge.callTool('trading_get_positions', {}));
+        const rows = (read && Array.isArray(read.positions)) ? read.positions : null;
+        if (!rows || !rows.length) return { ok: false, reason: 'no open position' };
+        const pos = largestPosition(rows);
+        if (!pos || !(Number(pos.size) > 0)) return { ok: false, reason: 'no open position' };
+        const closingSide = positionProtection.closingSideFor(pos.side);
+        if (!closingSide) return { ok: false, reason: 'cannot determine the closing side' };
+        const res = await placeMarketOrder({ kind: 'flatten', side: closingSide, qty: pos.size, symbol: pos.symbol });
+        return res && res.ok ? { ok: true, detail: 'flattening ' + pos.size + ' ' + pos.symbol } : { ok: false, reason: (res && (res.reason || res.error)) || 'order refused' };
+      } catch (e) { return { ok: false, reason: e.message }; }
+    }
+    async function tgPlaceOrder(o) {
+      if (marketProfile.profile().market === 'forex') return { ok: false, reason: 'this desk is read-only: orders are placed in ' + SW.platformName() }; // F2: the forex desk never trades (design §2.7)
+      try {
+        const side = String(o.side || '').toLowerCase();
+        if (side !== 'buy' && side !== 'sell') return { ok: false, reason: 'side must be buy or sell' };
+        const size = Number(o.size);
+        if (!(Number.isFinite(size) && size >= 1 && Math.floor(size) === size)) return { ok: false, reason: 'size must be a whole number' };
+        if (size > Number(getActiveRules().sizeCap)) return { ok: false, reason: 'size ' + size + ' is over the cap ' + getActiveRules().sizeCap };
+        const symbol = o.symbol || (chartSymbolCache && chartSymbolCache.symbol) || null;
+        const spec = symbol ? requireContractSpec(symbol) : null;
+        const pv = (spec && spec.pointValue) ? spec.pointValue : marketProfile.profile().pointValue(SW.defaultSymbol());
+        let stopPrice = null, targetPrice = null;
+        if (Number.isFinite(Number(o.stopUsd)) || Number.isFinite(Number(o.targetUsd))) {
+          const price = await tgCurrentPrice();
+          if (price == null) return { ok: false, reason: 'could not read the current price to place the stop/target' };
+          if (Number.isFinite(Number(o.stopUsd)) && Number(o.stopUsd) > 0) {
+            const pts = Number(o.stopUsd) / pv;
+            stopPrice = side === 'buy' ? price - pts : price + pts;
+          }
+          if (Number.isFinite(Number(o.targetUsd)) && Number(o.targetUsd) > 0) {
+            const pts = Number(o.targetUsd) / pv;
+            targetPrice = side === 'buy' ? price + pts : price - pts;
+          }
+        }
+        // Item 3 (2026-10-28): route the Telegram entry through the SAME rules
+        // check as the UI confirm step — a Telegram order is an entry and must
+        // not bypass trade-confirm-rules just because it has no UI. Reuses the
+        // identical pure logic handleTradeConfirm runs, then passes the verdict
+        // as the gateway guard.
+        const _rules = getActiveRules();
+        const _accountRisk = currentAccountRisk();
+        let _lastPrice = null;
+        try { _lastPrice = mcpQuote.lastPriceFromToolResult(await mcpBridge.callTool('quote_get', {})); } catch (e) {}
+        const _riskCap = autonomyModes.riskCapUsd(_rules, currentAutonomyMode());
+        const _pvSpec = requireContractSpec(symbol || chartSymbolCache.symbol);
+        const _tgCheck = tier.applyTier(tradeConfirmRules.checkTradeAllowed(
+          _rules, currentMode, tvBrokerFeedState.trades, size, _accountRisk,
+          { side: side, stopPrice: stopPrice, lastPrice: _lastPrice, pointValue: _pvSpec ? _pvSpec.pointValue : null, riskCapUsd: _riskCap }
+        ), activeTier);
+        if (!_tgCheck.allowed) return { ok: false, reason: _tgCheck.reason };
+        const res = await placeMarketOrder({ side: side, qty: size, symbol: symbol, stopPrice: stopPrice, targetPrice: targetPrice }, { guard: _tgCheck });
+        return res && res.ok
+          ? { ok: true, detail: side.toUpperCase() + ' ' + size + ' ' + symbol + ' (stop ' + (stopPrice != null ? stopPrice.toFixed(2) : 'none') + ', target ' + (targetPrice != null ? targetPrice.toFixed(2) : 'none') + ')' }
+          : { ok: false, reason: (res && (res.reason || res.error)) || 'order refused' };
+      } catch (e) { return { ok: false, reason: e.message }; }
+    }
+
+
+// -----
+      tgFlatten,
+
+// -----
+      tgPlaceOrder,
+
+// -----
+    // Read-only account/trade lookups plus two money-moving actions. The money
+    // paths run ONLY through placeMarketOrder (the gated path) and are only
+    // ever invoked after the bot's own /yes confirmation — no server-side latch
+    // can place without the bot first asking.

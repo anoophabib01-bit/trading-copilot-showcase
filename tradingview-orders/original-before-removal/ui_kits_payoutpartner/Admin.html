@@ -1,0 +1,202 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="CEO admin" subtitle="Founder-only console: installs, funnel, licences, feedback, partners, health. Desktop model: data = what installs report, never trading data." -->
+<!DOCTYPE html><html class="skin-maru-dark"><head><meta charset="utf-8"><title>PayoutPartner — Admin</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../../styles.css">
+<style>
+html,body{height:100%;margin:0}
+body{font-family:var(--font-ui);background:var(--bg);color:var(--text);font-size:13px;line-height:1.5}
+.mono{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.disp{font-family:var(--font-display);font-weight:var(--display-weight);letter-spacing:var(--display-tracking)}
+.eb{font-size:10.5px;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:var(--text-dim)}
+button{font-family:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* shell */
+.app{display:grid;grid-template-columns:220px 1fr;height:100%}
+.side{background:var(--panel);border-right:1px solid var(--border);display:flex;flex-direction:column;padding:16px 12px}
+.brand{display:flex;align-items:center;gap:9px;padding:4px 6px 18px}
+.brand b{font-family:var(--font-display);font-weight:var(--display-weight);font-size:15px}
+.tag{font-size:9.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;border:1px solid var(--accent);color:var(--accent);padding:1px 6px;border-radius:var(--radius-chip)}
+.nav{display:grid;gap:2px}
+.nav button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:1px solid transparent;color:var(--text-mid);font-size:13px;padding:8px 10px;border-radius:var(--radius-nav)}
+.nav button:hover{color:var(--text);border-color:var(--border)}
+.nav button.on{background:var(--surface);border-color:var(--border);color:var(--text);font-weight:600}
+.nav .n{margin-left:auto;font-family:var(--font-mono);font-size:11px;color:var(--text-dim)}
+.nav .n.hot{color:var(--accent)}
+.side .foot{margin-top:auto;font-size:11.5px;color:var(--text-dim);padding:10px 6px 0;border-top:1px solid var(--border)}
+.main{display:flex;flex-direction:column;min-width:0}
+.top{height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid var(--border)}
+.top h1{font-size:17px;margin:0}
+.seg{display:inline-flex;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-seg);padding:2px}
+.seg button{border:none;background:none;color:var(--text-mid);font-size:11.5px;font-weight:700;padding:5px 11px;border-radius:calc(var(--radius-seg) - 2px)}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--border2)}
+.btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);font-size:12px;font-weight:600;padding:7px 12px;border-radius:var(--radius-btn)}
+.btn:hover{border-color:var(--border2)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-active-text)}
+.scroll{flex:1;overflow:auto}
+.wrap{max-width:1180px;padding:20px 24px 48px}
+/* parts */
+.grid{display:grid;gap:12px}
+.k4{grid-template-columns:repeat(4,1fr)}.k3{grid-template-columns:repeat(3,1fr)}.k2{grid-template-columns:1.4fr 1fr}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-card);padding:14px 16px;min-width:0}
+.card h3{margin:0 0 10px;font-size:13px;font-weight:700;display:flex;align-items:center;gap:8px}
+.card h3 .r{margin-left:auto;font-weight:400;font-size:11.5px;color:var(--text-dim)}
+.kpi .v{font-family:var(--font-mono);font-size:24px;font-weight:600;margin-top:6px}
+.kpi .d{font-size:11.5px;margin-top:2px;color:var(--text-dim)}
+.up{color:var(--green)}.dn{color:var(--red)}.am{color:var(--amber)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{text-align:left;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);padding:8px 10px;border-bottom:1px solid var(--border2);white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--surface2)}
+.pill{display:inline-block;font-size:10px;font-weight:800;letter-spacing:.05em;padding:2px 7px;border-radius:var(--radius-pill);border:1px solid currentColor;white-space:nowrap}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.bar{height:8px;background:var(--surface3);border-radius:4px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent)}
+.note{font-size:12px;color:var(--text-dim);border-left:3px solid var(--accent);background:var(--accent-dim);padding:9px 12px;border-radius:0 var(--radius-tile) var(--radius-tile) 0;margin-bottom:14px}
+.search{height:32px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-tile);color:var(--text);padding:0 11px;font-family:inherit;font-size:12.5px;width:240px}
+.drawer{position:fixed;top:0;right:0;bottom:0;width:420px;background:var(--surface);border-left:1px solid var(--border2);box-shadow:var(--shadow-3);padding:20px;overflow:auto;transform:translateX(100%);transition:transform .18s var(--ease-out)}
+.drawer.open{transform:none}
+.row2{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border);font-size:12.5px}
+.row2 span:first-child{color:var(--text-mid)}
+.fb{display:grid;grid-template-columns:auto 1fr auto;gap:12px;padding:12px 0;border-bottom:1px solid var(--border)}
+.fb:last-child{border-bottom:none}
+.shot{width:72px;height:48px;border:1px dashed var(--border2);border-radius:var(--radius-tile);display:grid;place-items:center;font-size:10px;color:var(--text-dim)}
+.funnel .st{display:grid;grid-template-columns:150px 1fr 90px 70px;gap:12px;align-items:center;padding:8px 0}
+.funnel .st .bar{height:22px;border-radius:var(--radius-tile)}
+.empty{color:var(--text-dim);font-size:12.5px;padding:18px 0;text-align:center}
+/* login */
+.login{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:20}
+.login .box{width:340px}
+.login input{width:100%;box-sizing:border-box;height:42px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-tile);padding:0 12px;color:var(--text);font-family:inherit;font-size:13.5px;margin-top:6px}
+.login label{display:block;font-size:12px;color:var(--text-dim);margin-top:14px}
+.hide{display:none}
+@media (max-width:900px){.app{grid-template-columns:1fr}.side{display:none}.k4{grid-template-columns:repeat(2,1fr)}.k3,.k2{grid-template-columns:1fr}}
+</style></head>
+<body>
+
+<!-- Login (founder only) -->
+<div class="login" id="login">
+  <div class="box">
+    <div style="display:flex;align-items:center;gap:9px;margin-bottom:26px"><svg width="11" height="22" viewBox="0 0 9 18" aria-hidden="true"><line x1="4.5" x2="4.5" y1=".5" y2="17.5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/><rect x="1" y="4" width="7" height="10" rx="1" fill="var(--accent)"/></svg><b class="disp" style="font-size:17px">PayoutPartner</b><span class="tag">Admin</span></div>
+    <div class="disp" style="font-size:24px">Founder console</div>
+    <p style="color:var(--text-mid);margin:6px 0 0;font-size:13px">Owner access only. Separate from the trader login.</p>
+    <label>Email<input value="founder@payoutpartner.app"></label>
+    <label>Password<input type="password" value="••••••••••"></label>
+    <label>Authenticator code<input class="mono" placeholder="6-digit code" value="482 913"></label>
+    <button class="btn pri" style="width:100%;margin-top:20px;padding:11px" onclick="document.getElementById('login').classList.add('hide')">Sign in →</button>
+    <p style="font-size:11.5px;color:var(--text-dim);margin-top:14px">2-step sign-in required · sessions expire after 12 h · every admin action is logged</p>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="side">
+    <div class="brand"><svg width="9" height="18" viewBox="0 0 9 18" aria-hidden="true"><line x1="4.5" x2="4.5" y1=".5" y2="17.5" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/><rect x="1" y="4" width="7" height="10" rx="1" fill="var(--accent)"/></svg><b>PayoutPartner</b><span class="tag">Admin</span></div>
+    <nav class="nav" id="nav"></nav>
+    <div class="foot">Sample numbers only.<br>Desktop model: you see what installs report — licence, version, onboarding steps, feedback, crashes. <b style="color:var(--text-mid)">Never trading data.</b></div>
+  </aside>
+  <section class="main">
+    <header class="top">
+      <h1 class="disp" id="title">Overview</h1>
+      <span style="flex:1"></span>
+      <div class="seg" id="range"><button>7D</button><button class="on">30D</button><button>90D</button><button>All</button></div>
+      <button class="btn">⇩ Export CSV</button>
+    </header>
+    <div class="scroll"><div class="wrap" id="view"></div></div>
+  </section>
+</div>
+<div class="drawer" id="drawer"></div>
+
+<script>
+const fmt=n=>'$'+n.toLocaleString('en-US');
+const USERS=[
+ {id:'U-1042',name:'R. Mehta',email:'r.mehta@…',plan:'Funded',status:'Active',joined:'26/10/2026',last:'Today 21:14',ver:'1.4.2',step:'Done',os:'Win 11',slots:3,country:'IN'},
+ {id:'U-1041',name:'J. Alvarez',email:'j.alvarez@…',plan:'Trial',status:'Trial · 8 d left',joined:'25/10/2026',last:'Today 19:02',ver:'1.4.2',step:'Done',os:'Win 11',slots:1,country:'US'},
+ {id:'U-1040',name:'S. Okafor',email:'s.okafor@…',plan:'—',status:'Stuck in setup',joined:'25/10/2026',last:'25/10 22:40',ver:'1.4.2',step:'TradingView connect',os:'Win 10',slots:0,country:'NG'},
+ {id:'U-1039',name:'A. Khan',email:'a.khan@…',plan:'Desk',status:'Active',joined:'22/10/2026',last:'Today 20:51',ver:'1.4.1',step:'Done',os:'Win 11',slots:5,country:'AE'},
+ {id:'U-1038',name:'P. Rossi',email:'p.rossi@…',plan:'Rookie',status:'Payment failed',joined:'18/10/2026',last:'24/10 18:30',ver:'1.4.1',step:'Done',os:'Win 11',slots:1,country:'IT'},
+ {id:'U-1037',name:'L. Chen',email:'l.chen@…',plan:'Trial',status:'Trial ended',joined:'12/10/2026',last:'22/10 09:12',ver:'1.3.9',step:'Done',os:'Win 10',slots:1,country:'SG'},
+ {id:'U-1036',name:'M. Iyer',email:'m.iyer@…',plan:'Funded',status:'Cancelled',joined:'03/10/2026',last:'19/10 21:05',ver:'1.3.9',step:'Done',os:'Win 11',slots:2,country:'IN'},
+ {id:'U-1035',name:'D. Novak',email:'d.novak@…',plan:'—',status:'Signed up only',joined:'01/10/2026',last:'01/10 14:20',ver:'—',step:'Primer',os:'—',slots:0,country:'CZ'}
+];
+const tone=s=>/Active/.test(s)?'var(--green)':/Trial ·/.test(s)?'var(--accent)':/failed|Stuck/.test(s)?'var(--red)':/ended|Cancel|only/.test(s)?'var(--text-dim)':'var(--amber)';
+const SIGN=[3,5,2,6,4,8,7,5,9,6,11,8,7,12,9,10,14,11,9,13,15,12,16,14,18,15,17,20,16,19];
+
+function spark(vals,h=120,w=640){
+  const m=Math.max(...vals),bw=w/vals.length;
+  return `<svg viewBox="0 0 ${w} ${h+18}" width="100%" height="${h+18}" role="img" aria-label="Sign-ups per day">${vals.map((v,i)=>{const bh=Math.max(2,v/m*h);return `<rect x="${i*bw+2}" y="${h-bh}" width="${bw-4}" height="${bh}" rx="1.5" fill="${i===vals.length-1?'var(--accent)':'var(--surface3)'}"><title>${v} sign-ups</title></rect>`}).join('')}
+  <text x="0" y="${h+14}" fill="var(--text-dim)" font-size="10" font-family="var(--font-mono)">28/9</text><text x="${w}" y="${h+14}" text-anchor="end" fill="var(--text-dim)" font-size="10" font-family="var(--font-mono)">27/10</text></svg>`;
+}
+function kpi(l,v,d,c){return `<div class="card kpi"><div class="eb">${l}</div><div class="v">${v}</div><div class="d ${c||''}">${d}</div></div>`}
+
+const VIEWS={
+overview:()=>`
+ <div class="note">One-glance health of the business. Revenue figures assume placeholder pricing — new desktop licence pricing not set yet.</div>
+ <div class="grid k4">${kpi('Sign-ups','312','▲ 24% vs prev 30 d','up')}${kpi('Installs activated','214','69% of sign-ups')}${kpi('Paying licences','86','▲ 11 this month','up')}${kpi('Monthly revenue','$3,154','placeholder pricing','am')}</div>
+ <div class="grid k4" style="margin-top:12px">${kpi('On trial','41','18 end this week','am')}${kpi('Active this week','132','62% of installs')}${kpi('Cancelled (30 d)','7','▼ 2.6% churn','dn')}${kpi('Stuck in setup','23','mostly TradingView connect','dn')}</div>
+ <div class="grid k2" style="margin-top:12px">
+  <div class="card"><h3>Sign-ups per day <span class="r">last 30 days</span></h3>${spark(SIGN)}</div>
+  <div class="card"><h3>Needs you today</h3>
+   ${[['🔴','23 users stuck at TradingView connect','funnel'],['🟠','4 payments failed — licences go read-only in 3 days','billing'],['💬','9 new feedback items · 3 bugs','feedback'],['⚠','v1.3.9 crash rate 4.1% — 12 installs not updated','health']].map(([i,t,v])=>`<div class="row2" style="cursor:pointer" onclick="go('${v}')"><span style="color:var(--text)">${i} ${t}</span><span style="color:var(--accent)">Open →</span></div>`).join('')}
+  </div>
+ </div>
+ <div class="grid k3" style="margin-top:12px">
+  <div class="card"><h3>Plan mix</h3>${[['Rookie',31],['Funded',44],['Desk',11]].map(([p,n])=>`<div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span>${p}</span><span class="mono">${n}</span></div><div class="bar" style="margin-top:4px"><i style="width:${n/86*100}%"></i></div></div>`).join('')}</div>
+  <div class="card"><h3>Where users trade <span class="r">top 5</span></h3>${[['India',94],['USA',71],['UAE',38],['UK',29],['Nigeria',17]].map(([c,n])=>`<div class="row2"><span>${c}</span><span class="mono">${n}</span></div>`).join('')}</div>
+  <div class="card"><h3>Partners shelf <span class="r">30 d</span></h3><div class="row2"><span>Clicks</span><span class="mono">1,208</span></div><div class="row2"><span>Tracked sign-ups at firms</span><span class="mono">63</span></div><div class="row2"><span>Commission (est.)</span><span class="mono up">$1,890</span></div><div class="row2" style="border:none"><span>Shown to users</span><span>Accounts + Cost only</span></div></div>
+ </div>`,
+
+funnel:()=>{const st=[['Landing visit',2840],['Signed up',312],['Primer finished',268],['App installed',231],['Setup: TradingView connect',214],['First account added',198],['Plan chosen / trial',171],['Paying',86]];
+ return `<div class="note">Each step is reported by the app the first time a user reaches it. Biggest drop is highlighted.</div>
+ <div class="card funnel">${st.map(([n,v],i)=>{const prev=i?st[i-1][1]:v,drop=i?Math.round((1-v/prev)*100):0,worst=n==='Setup: TradingView connect';return `<div class="st"><span style="font-size:12.5px">${n}</span><div class="bar"><i style="width:${v/st[0][1]*100}%;${worst?'background:var(--red)':''}"></i></div><span class="mono" style="text-align:right">${v.toLocaleString()}</span><span class="mono ${drop>40?'dn':'am'}" style="text-align:right;font-size:11.5px">${i?'−'+drop+'%':''}</span></div>`}).join('')}</div>
+ <div class="grid k2" style="margin-top:12px"><div class="card"><h3>Why setup fails <span class="r">from setup-wizard reports</span></h3>${[['TradingView Desktop not running with debug port',11],['MCP bridge not installed',6],['Broker panel not visible',4],['API key invalid',2]].map(([t,n])=>`<div class="row2"><span>${t}</span><span class="mono">${n}</span></div>`).join('')}</div>
+ <div class="card"><h3>Time to first account</h3><div class="row2"><span>Median</span><span class="mono">18 min</span></div><div class="row2"><span>Fastest 25%</span><span class="mono">7 min</span></div><div class="row2" style="border:none"><span>Slowest 25%</span><span class="mono am">2 h 40 min</span></div></div></div>`},
+
+users:()=>`
+ <div style="display:flex;gap:10px;align-items:center;margin-bottom:12px"><input class="search" placeholder="Search name, email or ID"><div class="seg"><button class="on">All</button><button>Paying</button><button>Trial</button><button>Stuck</button><button>Cancelled</button></div><span style="flex:1"></span><span style="font-size:12px;color:var(--text-dim)">312 users · showing 8</span></div>
+ <div class="card" style="padding:4px 6px"><table><thead><tr><th>User</th><th>Plan</th><th>Status</th><th>Setup step</th><th>Version</th><th>Joined</th><th>Last seen</th></tr></thead><tbody>
+ ${USERS.map((u,i)=>`<tr class="click" onclick="openUser(${i})"><td><b style="font-weight:600">${u.name}</b><div style="font-size:11px;color:var(--text-dim)" class="mono">${u.id} · ${u.email}</div></td><td>${u.plan}</td><td><span style="color:${tone(u.status)}"><span class="dot"></span>${u.status}</span></td><td style="color:${u.step==='Done'?'var(--text-mid)':'var(--red)'}">${u.step}</td><td class="mono">${u.ver}</td><td class="mono">${u.joined}</td><td class="mono" style="color:var(--text-mid)">${u.last}</td></tr>`).join('')}
+ </tbody></table></div>
+ <p style="font-size:11.5px;color:var(--text-dim);margin-top:10px">No balances, trades, account IDs or broker details are ever sent to this console.</p>`,
+
+billing:()=>`
+ <div class="note">New desktop licence pricing not decided. Tiers below are placeholders from the mockup.</div>
+ <div class="grid k4">${kpi('Paying','86','licences')}${kpi('MRR','$3,154','placeholder','am')}${kpi('Failed payments','4','retry in progress','dn')}${kpi('Refunds (30 d)','1','$39')}</div>
+ <div class="card" style="margin-top:12px;padding:4px 6px"><table><thead><tr><th>Date</th><th>User</th><th>Event</th><th>Plan</th><th style="text-align:right">Amount</th><th>Licence</th></tr></thead><tbody>
+ ${[['27/10/2026','A. Khan','Renewed','Desk',79,'Active'],['27/10/2026','P. Rossi','Payment failed (2nd try)','Rookie',19,'Read-only in 3 d'],['26/10/2026','R. Mehta','Upgraded Trial → Funded','Funded',39,'Active'],['25/10/2026','J. Alvarez','Trial started','Trial',0,'8 d left'],['22/10/2026','L. Chen','Trial ended, no plan','—',0,'Read-only'],['19/10/2026','M. Iyer','Cancelled','Funded',0,'Ends 3/11/2026'],['15/10/2026','T. Brooks','Refunded','Funded',-39,'Revoked']].map(r=>`<tr><td class="mono">${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td class="mono" style="text-align:right;color:${r[4]<0?'var(--red)':'var(--text)'}">${r[4]?(r[4]<0?'−':'')+fmt(Math.abs(r[4])):'—'}</td><td style="color:${/Read-only|Revoked/.test(r[5])?'var(--red)':/d left|Ends/.test(r[5])?'var(--amber)':'var(--green)'}">${r[5]}</td></tr>`).join('')}
+ </tbody></table></div>
+ <p style="font-size:11.5px;color:var(--text-dim);margin-top:10px">A lapsed licence makes the app read-only. It never deletes a trader's journal or data.</p>`,
+
+feedback:()=>{const F=[['🐞','Bug','S. Okafor','Setup says TradingView not found but it is open.','Today 08:12','New',true],['💡','Idea','A. Khan','Let me pin the HUD to the top on my second monitor.','Yesterday','New',false],['😕','Confusing','J. Alvarez','Not clear what “earned gate” means on the Accounts tab.','Yesterday','New',false],['❤️','Love','R. Mehta','Jessi stopped me from a revenge trade today. Worth it.','26/10','Read',false],['🐞','Bug','P. Rossi','Journal shows one trade when I closed two at once.','24/10','Known issue',true]];
+ return `<div style="display:flex;gap:10px;margin-bottom:12px"><div class="seg"><button class="on">All 9</button><button>Bug 3</button><button>Idea 2</button><button>Confusing 2</button><button>Love 2</button></div></div>
+ <div class="card">${F.map(f=>`<div class="fb"><span style="font-size:20px">${f[0]}</span><div><div style="display:flex;gap:8px;align-items:center"><b style="font-weight:600">${f[2]}</b><span class="pill" style="color:${f[1]==='Bug'?'var(--red)':f[1]==='Love'?'var(--green)':f[1]==='Confusing'?'var(--amber)':'var(--accent)'}">${f[1].toUpperCase()}</span><span style="font-size:11.5px;color:var(--text-dim)">${f[4]}</span></div><div style="margin-top:4px;color:var(--text-mid)">${f[3]}</div><div style="margin-top:8px;display:flex;gap:6px"><button class="btn">Reply</button><button class="btn">Mark read</button><button class="btn">→ Roadmap</button></div></div>${f[6]?'<div class="shot">screenshot</div>':'<span></span>'}</div>`).join('')}</div>`},
+
+partners:()=>`
+ <div class="note">Affiliate offers show only on the Partners shelf (Accounts + Cost tabs), always tagged “Affiliate”. Never sorted by commission; never shown after a loss.</div>
+ <div class="card" style="padding:4px 6px"><table><thead><tr><th>Partner</th><th>On shelf</th><th style="text-align:right">Clicks</th><th style="text-align:right">Sign-ups</th><th style="text-align:right">Commission</th><th>Link</th></tr></thead><tbody>
+ ${[['Firm A · 50K eval',true,412,24,720],['Firm B · 50K eval',true,355,19,570],['Firm C · reset deal',true,240,12,360],['Data / platform',true,121,6,180],['Firm D · 25K eval',false,80,2,60]].map(r=>`<tr><td><b style="font-weight:600">${r[0]}</b></td><td><span style="color:${r[1]?'var(--green)':'var(--text-dim)'}"><span class="dot"></span>${r[1]?'Shown':'Hidden'}</span></td><td class="mono" style="text-align:right">${r[2]}</td><td class="mono" style="text-align:right">${r[3]}</td><td class="mono up" style="text-align:right">${fmt(r[4])}</td><td><button class="btn">Edit</button></td></tr>`).join('')}
+ </tbody></table></div>`,
+
+health:()=>`
+ <div class="grid k4">${kpi('Installs reporting','198','of 214 activated')}${kpi('On latest (1.4.2)','61%','121 installs')}${kpi('Crash-free sessions','97.8%','7 d','up')}${kpi('Crash reports','14','new this week','dn')}</div>
+ <div class="grid k2" style="margin-top:12px">
+  <div class="card"><h3>Versions in use</h3>${[['1.4.2 (latest)',121,'var(--green)'],['1.4.1',53,'var(--text-mid)'],['1.3.9',24,'var(--red)']].map(([v,n,c])=>`<div style="margin:9px 0"><div style="display:flex;justify-content:space-between;font-size:12.5px"><span style="color:${c}">${v}</span><span class="mono">${n}</span></div><div class="bar" style="margin-top:4px"><i style="width:${n/198*100}%"></i></div></div>`).join('')}<button class="btn" style="margin-top:8px">Push update notice to 1.3.9</button></div>
+  <div class="card"><h3>Top crashes</h3><table><thead><tr><th>Error</th><th>Ver</th><th style="text-align:right">Count</th></tr></thead><tbody>${[['CDP socket closed during reconnect','1.3.9',7],['rules.json parse after manual edit','1.4.1',4],['Archive write failed (disk full)','1.4.2',3]].map(r=>`<tr><td style="font-size:12px">${r[0]}</td><td class="mono">${r[1]}</td><td class="mono" style="text-align:right">${r[2]}</td></tr>`).join('')}</tbody></table></div>
+ </div>
+ <div class="card" style="margin-top:12px"><h3>Admin audit log</h3>${[['27/10 09:40','Viewed user U-1040'],['26/10 22:15','Hid partner “Firm D”'],['26/10 21:02','Exported users CSV']].map(r=>`<div class="row2"><span class="mono">${r[0]}</span><span>${r[1]}</span></div>`).join('')}</div>`
+};
+const NAV=[['overview','◎','Overview'],['funnel','▤','Onboarding funnel','23','hot'],['users','☰','Users','312'],['billing','$','Licences & billing','4','hot'],['feedback','💬','Feedback','9','hot'],['partners','⇄','Partners'],['health','⚠','App health','14']];
+let cur='overview';
+function go(v){cur=v;document.getElementById('title').textContent=NAV.find(n=>n[0]===v)[2];document.getElementById('view').innerHTML=VIEWS[v]();renderNav();document.querySelector('.scroll').scrollTop=0;}
+function renderNav(){document.getElementById('nav').innerHTML=NAV.map(([id,i,l,n,h])=>`<button class="${id===cur?'on':''}" onclick="go('${id}')"><span style="width:16px;text-align:center">${i}</span>${l}${n?`<span class="n ${h||''}">${n}</span>`:''}</button>`).join('');}
+function openUser(i){const u=USERS[i],d=document.getElementById('drawer');
+ d.innerHTML=`<div style="display:flex;align-items:center"><div class="disp" style="font-size:20px">${u.name}</div><span style="flex:1"></span><button class="btn" onclick="document.getElementById('drawer').classList.remove('open')" aria-label="Close">✕</button></div>
+ <div class="mono" style="font-size:11.5px;color:var(--text-dim);margin-top:2px">${u.id} · ${u.email}</div>
+ <div style="margin:12px 0"><span style="color:${tone(u.status)}"><span class="dot"></span>${u.status}</span></div>
+ ${[['Plan',u.plan],['Joined',u.joined],['Last seen',u.last],['App version',u.ver],['OS',u.os],['Setup step',u.step],['Account slots used',u.slots],['Country',u.country]].map(([k,v])=>`<div class="row2"><span>${k}</span><span class="mono">${v}</span></div>`).join('')}
+ <div class="eb" style="margin-top:18px">Onboarding steps</div>
+ ${['Signed up','Primer','Installed','TradingView connect','First account','Plan / trial'].map((s,k)=>{const idx=['Signed up','Primer','Installed','TradingView connect','First account','Plan / trial'].indexOf(u.step);const done=u.step==='Done'||k<idx;return `<div class="row2"><span>${s}</span><span style="color:${done?'var(--green)':k===idx?'var(--red)':'var(--text-dim)'}">${done?'✓ done':k===idx?'stuck here':'—'}</span></div>`}).join('')}
+ <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px"><button class="btn pri">Email user</button><button class="btn">Extend trial 7 d</button><button class="btn">Resend licence key</button><button class="btn" style="color:var(--red)" onclick="confirm('Revoke this licence? The app goes read-only; their data is kept.')">Revoke licence</button></div>
+ <p style="font-size:11.5px;color:var(--text-dim);margin-top:16px">Trading data stays on the user's PC. This console can't see it.</p>`;
+ d.classList.add('open');}
+document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#range button').forEach(x=>x.classList.remove('on'));b.classList.add('on');});
+go('overview');
+</script>
+</body></html>

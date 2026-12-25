@@ -1,0 +1,98 @@
+<!-- @dsCard group="PayoutPartner mockups" viewport="1440x900" name="Workspace v3 — chat-centered" subtitle="Jessi chat is the center & primary surface; account panel left; tabs open over the chat; 5 skins" -->
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>PayoutPartner — workspace v3 (chat-centered)</title>
+<link rel="stylesheet" href="../../styles.css">
+<script src="../../vendor/react.development.js"></script>
+<script src="../../vendor/react-dom.development.js"></script>
+<script src="../../vendor/babel.min.js"></script>
+<script src="../../ds-bundle.js"></script>
+<script src="../../../../size-words.js"></script><script src="defaults.js"></script><script src="last-place.js"></script>
+<style>html,body{height:100%;margin:0;overflow:hidden}body{font-family:var(--font-ui);background:var(--bg);color:var(--text)}#root{height:100%}@keyframes pp-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}@keyframes v3in{from{opacity:0;transform:translateX(12px)}to{opacity:1;transform:none}}[role=button]:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}</style></head>
+<body><div id="root"></div>
+<script type="text/babel" src="tweaks-panel.jsx"></script>
+<script type="text/babel" src="Maru.jsx"></script>
+<script type="text/babel" src="Shell.jsx"></script>
+<script type="text/babel" src="AccountPicker.jsx"></script>
+<script type="text/babel" src="TabJournal.jsx"></script>
+<script type="text/babel" src="TabMoney.jsx"></script>
+<script type="text/babel" src="Clean.jsx"></script>
+<script type="text/babel" src="v2-shell.jsx"></script>
+<script type="text/babel" src="v2-left.jsx"></script>
+<script type="text/babel" src="v2-tabs.jsx"></script>
+<script type="text/babel" src="v2-journal.jsx"></script>
+<script type="text/babel" src="v3-chat.jsx"></script>
+<script type="text/babel" src="v2-tour.jsx"></script>
+<script type="text/babel">
+const SKIN_CLASS={original:{light:'',dark:'theme-dark'},cream:{light:'skin-cream',dark:'skin-cream-dark'},white:{light:'skin-white',dark:'skin-white-dark'},maru:{light:'skin-maru',dark:'skin-maru-dark'},cockpit:{light:'skin-cockpit-light',dark:'skin-cockpit'}};
+const q=new URLSearchParams(location.search);
+const TWEAK_DEFAULTS=/*EDITMODE-BEGIN*/{"skin":"maru","mode":"light","state":"normal","chatSize":"M"}/*EDITMODE-END*/;
+const TABS3=[{value:'overview',label:'Overview'},{value:'today',label:'Today'},{value:'checklist',label:'Checklist'},{value:'journal',label:'Journal'},{value:'review',label:'Review'},{value:'rules',label:'Rules'},{value:'accounts',label:'Accounts'}];
+function App(){
+  const [t,setTweak]=useTweaks(TWEAK_DEFAULTS);
+  const skin=q.get('skin')||t.skin,mode=q.get('mode')||t.mode,state=q.get('state')||t.state;
+  // Land where they left off (2026-11-19), same order as the live workspace: ?tab=, then the remembered screen.
+  const [tab,setTabRaw]=React.useState(window.PPLastPlace.openAt({asked:q.get('tab'),home:'chat',key:'pp.lastPlace.v3',isKnown:t=>t==='chat'||TABS3.some(x=>x.value===t)}));
+  const setTab=t=>{window.PPLastPlace.remember(t,'pp.lastPlace.v3');setTabRaw(t);};
+  const [chatSize,setChatSize]=React.useState(q.get('chatSize')||t.chatSize);
+  const [picker,setPicker]=React.useState(!q.has('embed')&&!q.has('tour'));
+  const [tour,setTour]=React.useState(q.has('tour')?0:null);
+  const [acct,setAcct]=React.useState(PP.accounts[0]);const [stage,setStage]=React.useState('EVAL');
+  const [who,setWho]=React.useState('YOU');const [inst,setInstRaw]=React.useState(PP.activeInstrument||'MNQ');const [fb,setFb]=React.useState(false);const setInst=s=>{setInstRaw(s);PP.activeInstrument=s;const i=PP.instruments.find(x=>x.sym===s)||{};notify('📈 Now reading '+s+(i.name?' · '+i.name:'')+' — figures update to this instrument.');};const [feed,setFeed]=React.useState('ok');
+  const [guards,setGuards]=React.useState(PP.guards);const setGuard=(id,st)=>setGuards(g=>g.map(x=>x.id===id?{...x,state:st}:x));
+  const [full,setFull]=React.useState(false);const [settings,setSettings]=React.useState(false);const [recap,setRecap]=React.useState(false);
+  const [toasts,setToasts]=React.useState([]);const notify=(text,tone)=>{const id=Math.random();setToasts(x=>[...x.slice(-2),{id,text,tone}]);setTimeout(()=>setToasts(x=>x.filter(y=>y.id!==id)),4200);};
+  const [clock,setClock]=React.useState('19:42:10');const [price,setPrice]=React.useState(PP.instrument.price);
+  const [today,setToday]=React.useState({pnl:180,peak:210,trough:-20,n:2});
+  const [msgs,setMsgs]=React.useState([{type:'coach',text:'Good session so far — 2 trades, plan followed, a Body day. Ask me anything about your numbers, a trade, or the live chart. I can also run the checklist or log a trade right here.',replies:['Run checklist','Pull live reading','Log a trade']}]);
+  React.useEffect(()=>{document.documentElement.className=SKIN_CLASS[skin][mode];},[skin,mode]);
+  React.useEffect(()=>{if(q.has('embed'))return;const i=setInterval(()=>{setClock(new Date().toTimeString().slice(0,8));setPrice(p=>Math.round((p+(Math.random()-.5)*1.5)*4)/4);setToday(d=>{const p=Math.round(d.pnl+(Math.random()-.48)*10);return {...d,pnl:p,peak:Math.max(d.peak,p),trough:Math.min(d.trough,p)};});},1800);return()=>clearInterval(i);},[]);
+  React.useEffect(()=>{if(state==='breached')setMsgs(m=>[...m,{type:'warn',text:'Floor touched at 19:42 IST. This account is now an Elder. Write its lesson; 3 sessions on sim before the earned gate opens.'}]);if(state==='near')setMsgs(m=>[...m,{type:'warn',text:'Cushion is $310. One full stop ends the account. Smallest size or stop.'}]);},[state]);
+  const go=v=>setTab(v);
+  const tabLabel=(TABS3.find(x=>x.value===tab)||{label:''}).label;
+  const Body=({overview:OverviewTab,today:Today2,checklist:Checklist2,journal:Journal2,review:Review2,rules:Rules2,accounts:Accounts2}[tab])||Today2;
+  const onChatSize=v=>{setChatSize(v);setTweak('chatSize',v);};
+  const Chat=typeof V3Chat!=='undefined'?V3Chat:(()=>null);
+  const chatPanel=<Chat msgs={msgs} setMsgs={setMsgs} size={chatSize} setSize={onChatSize} notify={notify} go={go}/>;
+  const panelMax=tab==='overview'?1080:tab==='journal'?1240:800;
+  let tabPanel=null;
+  if(tab!=='chat'){
+    const BodyC=Body||Today2;
+    tabPanel=(
+        <main style={{flex:1,minWidth:0,display:'flex',flexDirection:'column',animation:'v3in .18s ease-out',borderLeft:'1px solid var(--border)'}}>
+          <div style={{flex:'none',display:'flex',alignItems:'center',gap:12,padding:'10px 20px',borderBottom:'1px solid var(--border)',background:'var(--panel)'}}>
+            <span style={{fontFamily:'var(--font-display)',fontWeight:'var(--display-weight)',letterSpacing:'var(--display-tracking)',fontSize:15}}>{tabLabel}</span>
+            <span style={{flex:1}}></span>
+            <button onClick={()=>setTab('chat')} style={{...v2.chip,height:30}}>✕ Back to chat</button>
+          </div>
+          <div style={{flex:1,overflow:'auto',pointerEvents:state==='breached'?'none':'auto'}}>
+            <div style={{maxWidth:panelMax,margin:'0 auto',padding:'4px 32px 40px'}}>{state==='loading'?<div style={{paddingTop:24}}><Loading/></div>:<BodyC state={state} notify={notify} today={today} go={go} acct={acct}/>}</div>
+          </div>
+        </main>);
+  }
+  return <div style={{height:'100%',display:'flex',flexDirection:'column',position:'relative'}}>
+    <V2Alarms feed={feed} guards={guards} onRepair={()=>{guards.forEach(g=>setGuard(g.id,'armed'));notify('Broker panel repaired. Guards can see the account.');}}/>
+    {!full&&<V2TopBar acct={acct} stage={stage} onAccount={()=>setPicker(true)} tab={tab} setTab={setTab} tabs={TABS3} price={price} clock={clock} who={who} setWho={setWho} guards={guards} setGuard={setGuard} feed={feed} setFeed={setFeed} onSettings={()=>setSettings(true)} notify={notify} onTour={()=>setTour(0)} onFull={()=>setFull(true)} full={full} inst={inst} setInst={setInst} onFeedback={()=>setFb(true)}/>}
+    {state==='breached'&&<div role="alert" style={{background:'var(--red)',color:'#fff',fontWeight:600,fontSize:12.5,textAlign:'center',padding:'6px'}}>Account breached · read-only · moved to Elders and logged to Costs</div>}
+    <div style={{flex:1,display:'flex',minHeight:0}}>
+      {!full&&<V2Left acct={acct} stage={stage} state={state} today={today} who={who} setWho={setWho} onEndSession={()=>{setRecap(true);notify('Session ended — opening the day recap.');}} onEndDay={()=>notify('Day saved: snapshot for 24/10/2026 written to '+acct.name+'.')} onMarkExit={()=>notify('Last exit 20419.00 drawn on the chart.')} onAccountAction={a=>{if(confirm(a+' — on '+acct.name+'?'))notify(a+' recorded for '+acct.name+'.');}} onNewsChart={()=>notify('Today’s red-folder times drawn on the chart.')}/>}
+      {tab==='chat'?chatPanel:tabPanel}
+    </div>
+    {fb&&<V2Feedback onClose={()=>setFb(false)} notify={notify} screen={tab}/>}
+    <V2Toasts items={toasts} onClose={id=>setToasts(x=>x.filter(y=>y.id!==id))}/>
+    {picker&&<AccountPicker onPick={a=>{setAcct(a.name?a:{...a,name:'Slot '+a.slot});setStage(a.stage==='FUNDED'?'FUNDED':'EVAL');setPicker(false);}} onClose={()=>setPicker(false)}/>}
+    {settings&&<V2Settings onClose={()=>setSettings(false)} skin={skin} setSkin={v=>setTweak('skin',v)} mode={mode} setMode={v=>setTweak('mode',v)}/>}
+    {recap&&<V2Recap onClose={()=>setRecap(false)} today={today}/>}
+    {tour!=null&&<Tour step={tour} setStep={setTour} setTab={setTab} onClose={()=>setTour(null)}/>}
+    <TweaksPanel>
+      <TweakSection label="Skin"/>
+      <TweakSelect label="Design" value={skin} options={SKINS} onChange={v=>setTweak('skin',v)}/>
+      <TweakRadio label="Mode" value={mode} options={['light','dark']} onChange={v=>setTweak('mode',v)}/>
+      <TweakSection label="Chat"/>
+      <TweakRadio label="Size" value={chatSize} options={['S','M','L']} onChange={onChatSize}/>
+      <TweakSection label="States"/>
+      <TweakSelect label="Account" value={state} options={[{value:'normal',label:'Normal'},{value:'empty',label:'Empty'},{value:'loading',label:'Loading'},{value:'near',label:'Close to floor'},{value:'breached',label:'Breached'},{value:'corrected',label:'Data corrected'}]} onChange={v=>setTweak('state',v)}/>
+      <TweakButton label="Guided tour" onClick={()=>setTour(0)}/>
+    </TweaksPanel>
+  </div>;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(<App/>);
+</script></body></html>

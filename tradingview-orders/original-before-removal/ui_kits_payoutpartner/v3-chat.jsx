@@ -1,0 +1,102 @@
+// v3: chat is the center and primary surface. Account panel left, chat center, tab opens over the chat.
+// Rich reply cards (ticket, checklist, trade render) + plain text + action buttons. Quick actions above input.
+const QA=[['◎','Full analysis','analyze'],['🗣','Debate','debate'],['✓','Run checklist','checklist'],['⚖','4H bias','4H bias'],['◱','Power of 3','po3'],['▤','Log a trade','log trade']];
+// 2026-11-03 Brains: a small line under each reply says which brain answered and how long it took.
+function ppByLabel(b){const w=b&&b.who;const sec=b&&b.ms?(b.ms/1000).toFixed(1)+'s':'';
+  const base={fontSize:'var(--fs-micro, 11px)',color:'var(--text-dim)',marginTop:4};
+  if(w==='no-ai')return <div style={base}>From your data, no AI</div>;
+  if(w==='app')return <div style={base}>Answered by the app from your data, instantly. Nothing sent to AI.</div>;
+  const p=w&&typeof w==='object'?w.provider:null;if(!p)return null;
+  if(p==='gemini')return <div style={{...base,color:'var(--amber)'}}>Gemini (backup){sec?' · '+sec:''}</div>;
+  return <div style={base}>{p==='deepseek'?'DeepSeek':p}{sec?' · '+sec:''}</div>;}
+function Card3({accent,title,children}){return <div style={{border:'1px solid '+(accent||'var(--border)'),borderLeft:'3px solid '+(accent||'var(--accent)'),borderRadius:'var(--radius-card)',background:'var(--surface)',padding:'12px 12px',marginTop:8}}>{title&&<div style={{fontSize:11,fontWeight:700,letterSpacing:'.06em',textTransform:'uppercase',color:'var(--text-dim)',marginBottom:8}}>{title}</div>}{children}</div>;}
+function TicketCard({notify,onDone}){const T=PP.ticket;const [s,setS]=React.useState(null);
+  if(s)return <Card3 accent={s==='placed'?'var(--green)':'var(--text-dim)'} title="Trade ticket"><div style={{fontSize:13}}>{s==='placed'?'Placed: '+T.side+' '+T.qty+' MNQ with stop and target. Logged to the ledger.':'Ticket dismissed.'}</div></Card3>; // futures-history (sample cards)
+  return <Card3 accent="var(--amber)" title="Trade ticket · awaiting confirm"><div style={{display:'grid',gridTemplateColumns:'repeat(4,1fr)',gap:8,marginBottom:8}}>{[['Entry',T.entry.toFixed(2),''],['Stop',T.stop.toFixed(2),'var(--red)'],['Target',T.target.toFixed(2),'var(--green)'],['R / R','$'+T.risk+' / $'+T.reward,'']].map(([l,v,c])=><div key={l}><div style={{fontSize:10.5,color:'var(--text-dim)'}}>{l}</div><div style={{fontFamily:'var(--font-mono)',fontWeight:600,color:c||'var(--text)'}}>{v}</div></div>)}</div><div style={{display:'flex',gap:8}}><button onClick={()=>{notify&&notify('🔒 Sample ticket — nothing is sent. Real tickets come from a Judge GO or the trade panel.');}} style={{fontFamily:'inherit',fontSize:12.5,fontWeight:600,padding:'8px 12px',borderRadius:'var(--radius-btn)',border:'none',background:'var(--accent)',color:'var(--accent-active-text)',cursor:'pointer'}}>Confirm to place</button><button onClick={()=>setS('no')} style={{fontFamily:'inherit',fontSize:12.5,padding:'8px 12px',borderRadius:'var(--radius-btn)',border:'1px solid var(--border)',background:'var(--surface2)',color:'var(--text)',cursor:'pointer'}}>Dismiss</button></div><div style={{fontSize:11,color:'var(--text-dim)',marginTop:8}}>Nothing is sent without your click.</div></Card3>;}
+function ChecklistCard({go}){const items=[['Loop focus',true],['Body check',true],['Session',true],['Today’s plan',true],['Playbook',true],['5-step framework',true],['HTF alignment',false],['Liquidity & structure',false],['5M entry',false],['Risk gate',false]];const n=items.filter(i=>i[1]).length;
+  return <Card3 accent="var(--amber)" title={'Pre-trade checklist · '+n+'/12'}><div style={{display:'grid',gap:4,marginBottom:8}}>{items.slice(0,6).map(([l,d])=><div key={l} style={{fontSize:12.5,color:d?'var(--text-dim)':'var(--text)'}}>{d?'✓':'○'} {l}</div>)}<div style={{fontSize:12,color:'var(--text-dim)'}}>…and {items.length-6} more</div></div><button onClick={()=>go('checklist')} style={{fontFamily:'inherit',fontSize:12.5,fontWeight:600,padding:'4px 12px',borderRadius:'var(--radius-btn)',border:'1px solid var(--accent)',background:'var(--accent-dim)',color:'var(--text)',cursor:'pointer'}}>Open full checklist →</button></Card3>;}
+function ReadingCard(){return <Card3 title="Live chart reading · MNQ 15M"><div style={{display:'grid',gridTemplateColumns:'repeat(3,1fr)',gap:8,fontSize:12.5}}>{[['Price','20,423.50'],['4H bias','Conflicted'],['15M','engulf 19:15 bearish'],['PDH','21,450'],['PDL','21,210'],['Range','77 pt']].map(([l,v])=><div key={l}><div style={{fontSize:10.5,color:'var(--text-dim)'}}>{l}</div><div style={{fontFamily:'var(--font-mono)'}}>{v}</div></div>)}</div></Card3>;} // futures-history (sample cards)
+function TradeRender({go}){const t=PP.trades[0];return <Card3 title="Trade 10:42 · Long 2 MNQ"><div style={{display:'flex',gap:12,alignItems:'center'}}><Maru pnl={t.pnl} peak={60} trough={-20} height={54}/><div style={{fontSize:12.5}}><div style={{fontFamily:'var(--font-mono)',fontSize:17,fontWeight:600,color:pc(t.pnl)}}>{fmtS(t.pnl)}</div><div style={{color:'var(--text-dim)'}}>If held +5m {fmtS(t.h5)} · EOD {fmtS(t.eod)}</div></div></div><button onClick={()=>go('journal')} style={{fontFamily:'inherit',fontSize:12,marginTop:8,background:'none',border:'none',color:'var(--accent)',cursor:'pointer',padding:0}}>Open in Journal →</button></Card3>;} // futures-history (sample cards)
+function reply(x,api){const q=x.toLowerCase();
+  // industry knowledge first (works even for a brand-new trader, beyond the running account)
+  for(const [k,a] of (PP.faq||[])){if(q.includes(k)||k.split(' ').every(w=>w.length>3&&q.includes(w)))return {type:'coach',text:a};}
+  if(/what|how|explain|mean|firm|industry|rule|beginner|new|start/.test(q)&&/eval|fund|draw|payout|propfirm|prop firm|consist|forex|cfd|firm/.test(q))return {type:'coach',text:'Short version 👇 — an evaluation is a paid test to a profit target under a drawdown wall; pass it and you trade their money for 80–90% of the profit. Ask me about trailing drawdown, the daily loss limit, the consistency rule, or forex, and I will keep it to the point.'};
+  if(/log|ticket|place|buy|sell|long|short/.test(q))return {type:'coach',text:'Here is the ticket from your pre-marked zone on '+(PP.activeInstrument||window.SizeWords.defaultSymbol())+'. ✅ Confirm to place — nothing goes without your click.',card:'ticket'};
+  if(/check|pre-?session|pre-?trade/.test(q))return {type:'coach',text:'Pre-trade checklist 📋 — 7 of 12. Finish it and the day clears to GO.',card:'checklist'};
+  if(/read|price|chart|bias|engulf|level|4h|15m/.test(q))return {type:'coach',text:'Live read on '+(PP.activeInstrument||window.SizeWords.defaultSymbol())+' 👀. 4H is conflicted, so there is no side yet — wait for 4H and 1H to agree.',card:'reading'};
+  if(/mark|draw|alert/.test(q)){api.notify('📍 Levels drawn on the chart.');return {type:'coach',text:'Done ✅ — NY levels drawn on the chart and alerts set.'};}
+  if(/trade|last|held|forensic/.test(q))return {type:'coach',text:'Your last trade, rendered as Maru 🕯️. You exited early on a winner again.',card:'trade'};
+  if(/po3|power/.test(q))return {type:'coach',text:'Power of 3 ◱ — 15M is in Manipulation. No distribution yet, so not a trade. ✋'};
+  if(/recover|account|payout|family/.test(q)){api.go('accounts');return {type:'coach',text:'Recovery is 73% 📊. Opening Accounts so you can see the family and the gate.'};}
+  if(/hi|hello|hey|yo\b/.test(q))return {type:'coach',text:'Hey 👋 I read every tab, your ledger and the live chart. Ask me to run the checklist, pull a reading, log a trade, or explain anything about prop firms.'};
+  return {type:'coach',text:'I can answer two things 🤝 — your running account (any number, any trade, the live chart) and the prop-firm industry (evals, drawdown, payouts, consistency, forex). Try “what is trailing drawdown?” or “run the checklist”.'};}
+function V3Chat({msgs,setMsgs,notify,go}){
+  const [v,setV]=React.useState('');const ref=React.useRef(null);const [chatMode,setChatMode]=React.useState('jessi');const [tool,setTool]=React.useState(null);
+  // X4 Paddle (2026-11-18): no Debate chip on a customer desk (PP_CLOUD arrives after load, so this runs per render).
+  const QA_SHOWN = window.PP_CLOUD ? QA.filter((q) => q[2] !== 'debate') : QA;
+  /* One listener at a time (2026-11-17): a second click on the mic stops it instead of starting another on top. */
+  const [listening,setListening]=React.useState(false);const micRef=React.useRef(null);
+  React.useEffect(()=>()=>{if(micRef.current){try{micRef.current.abort();}catch(e){}}},[]);
+  const micClick=()=>{if(micRef.current){try{micRef.current.abort();}catch(e){}micRef.current=null;setListening(false);return;}
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR){notify('⚠ Voice input needs Chrome — type instead.');return;}
+    const sr=new SR();sr.lang='en-IN';micRef.current=sr;
+    sr.onresult=e=>{if(micRef.current!==sr)return;const t=(e.results[0]&&e.results[0][0]&&e.results[0][0].transcript)||'';if(t){setV(t);send(t);}};
+    sr.onerror=e=>{if(micRef.current!==sr||(e&&e.error==='aborted'))return;notify('⚠ Voice did not catch that — try again.');};
+    sr.onend=()=>{if(micRef.current===sr){micRef.current=null;setListening(false);}};
+    try{sr.start();setListening(true);}catch(e){micRef.current=null;notify('⚠ Voice could not start — try again.');}};
+  React.useEffect(()=>{if(ref.current)ref.current.scrollTop=1e6;},[msgs]);
+  React.useEffect(()=>{window.PPLiveChatSend=x=>send(x);});
+  // 2026-11-03: with no AI key, say once what still works, instead of failing on the first question.
+  const [,aiBump]=React.useState(0);
+  React.useEffect(()=>{let tries=0,dead=false;
+    // Ask once the connection is up; retry for up to 30 s.
+    const ask=()=>{if(dead)return;if(!window.PP_LIVE||!window.PPLiveAct||!window.PPLiveAct.getAiStatus){if(tries++<15)setTimeout(ask,2000);return;}
+      window.PPLiveAct.getAiStatus().then(r=>{window.PP_AI=!!r.available;window.PP_CATALOGUE=r.catalogue||[];aiBump(x=>x+1);if(!r.available&&r.notice&&!window.__ppNoAiShown){window.__ppNoAiShown=true;setMsgs(m=>[...m,{type:'coach',text:r.notice,local:true}]);}}).catch(()=>{if(tries++<15)setTimeout(ask,2000);});};
+    ask();return()=>{dead=true;};},[]);
+  // Start on the server's rule style, so the picker never shows one mode while trades are graded on the other.
+  React.useEffect(()=>{if(!window.PP_LIVE||!window.PPLiveAct)return;window.PPLiveAct.getTradingMode().then(r=>{window.PP_TRADING_MODE=r.mode;setChatMode(r.mode==='scalper'?'scalper':'jessi');}).catch(()=>{});
+    const t=setInterval(()=>{const st=window.PP_TRADING_MODE;if(st)setChatMode(cm=>(st==='scalper')===(cm==='scalper')?cm:(st==='scalper'?'scalper':'jessi'));},2000);return()=>clearInterval(t);},[]);
+  // 2026-11-03: two modes only, Standard (Jessi, with Debate as a one-tap action) and Scalper.
+  const send=(x,modeOverride)=>{const q=(x??v).trim();if(!q)return;setV('');
+    if(window.PP_LIVE&&q==='debate'){send(v.trim()||'Should I take a trade right now? Debate it.','debate');return;}
+    if(window.PP_LIVE&&q==='checklist'){go('checklist');return;}
+    if(window.PP_LIVE&&q==='analyze'){send(window.PP_CLOUD?'Full analysis: read 4H, 1H and 15M structure — the bias and key levels.':'Full analysis: read 4H, 1H and 15M structure — give me the setup, bias and key levels.');return;}
+    if(window.PP_LIVE&&q==='po3'&&window.PP_AI===false){send('Power of 3');return;}
+    if(window.PP_LIVE&&q==='po3'){notify('◱ Running Power of 3 (AMD)…');window.PPLiveAct.runPo3().catch(()=>{});return;}
+    if(window.PP_LIVE&&window.PPLiveChat){
+      const hist=[...msgs.filter(z=>z.text&&!z.typing&&!z.local).map(z=>({role:z.role==='user'?'user':'assistant',content:z.text})),{role:'user',content:q}];
+      setMsgs(m=>[...m,{role:'user',text:q},{role:'assistant',typing:true}]);
+      let acc='';const t0=Date.now();const upd=(t,final,err,by,replies)=>setMsgs(m=>{const base=m.filter(z=>!z.typing&&!z.streaming);return [...base,err?{type:'warn',text:t,local:true,notice:true}:final?{type:'coach',text:t,by,replies:replies&&replies.length?replies:undefined}:{type:'coach',text:t,streaming:true}];});
+      window.PPLiveChat(hist,{tool:n=>setTool(n),token:tk=>{setTool(null);acc+=tk;upd(acc,false);},done:(full,by,replies)=>{setTool(null);upd(full||acc,true,false,{who:by,ms:Date.now()-t0},replies);},error:e=>{setTool(null);upd('⚠ '+e,true,true);},fallback:(from,to)=>{const vd=x=>String(x||'').split('/')[0]||'The main AI';if(vd(from)===vd(to))return;setMsgs(m=>[...m.filter(z=>!z.typing),{type:'fix',text:vd(from)+' is busy right now, so '+vd(to)+' (backup) is answering this one.',local:true,notice:true},{role:'assistant',typing:true}]);},notice:msg=>setMsgs(m=>[...m.filter(z=>!z.typing),{type:'warn',text:'⏳ '+msg,local:true,notice:true},{role:'assistant',typing:true}])},modeOverride||chatMode);
+      return;}
+    setMsgs(m=>[...m,{role:'user',text:q},{role:'assistant',typing:true}]);setTimeout(()=>setMsgs(m=>{const base=m.filter(z=>!z.typing);return [...base,reply(q,{notify,go})];}),620);};
+  // 2026-11-13 no dead ends: without AI, typing shows the questions the app can answer.
+  const typed=v.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const suggest=window.PP_AI===false&&v.trim().length>=2?(window.PP_CATALOGUE||[]).filter(e=>{const ws=(e.q+' '+e.keys).toLowerCase().split(/[^a-z0-9&]+/);return typed.every(t=>ws.some(w=>w.startsWith(t)));}).slice(0,4):[];
+  // Cloud desk: a chart question the plan does not include shows a lock; tapping it says which plan has it.
+  const lockedQ=q=>(window.PP_CATALOGUE||[]).some(e=>e.q===q&&e.locked);
+  const W=1200; // 2026-11-20 Anoop: the chat is always the large size; the S / M / L choice was removed
+  const card=c=>window.PP_LIVE?null:c==='ticket'?<TicketCard notify={notify} onDone={()=>{}}/>:c==='checklist'?<ChecklistCard go={go}/>:c==='reading'?<ReadingCard/>:c==='trade'?<TradeRender go={go}/>:null;
+  return <div style={{flex:1,minWidth:0,display:'flex',flexDirection:'column',alignItems:'center',background:'var(--bg)'}}>
+    <div style={{width:'100%',maxWidth:W,flex:1,display:'flex',flexDirection:'column',minHeight:0,transition:'max-width .18s'}}>
+      <div style={{display:'flex',alignItems:'center',gap:8,padding:'12px 20px 4px'}}><VDot c="var(--green)"/><span style={{fontFamily:'var(--font-display)',fontWeight:'var(--display-weight)',letterSpacing:'var(--display-tracking)',fontSize:15}}>Jessi</span><span style={{fontSize:11.5,color:'var(--text-dim)'}}>reads every tab, the ledger and the live chart</span><span style={{flex:1}}></span><span style={{fontSize:10.5,color:'var(--text-dim)'}}>Mode</span><VSeg options={['Standard','Scalper']} value={chatMode==='scalper'?'Scalper':'Standard'} onChange={m=>{const cm=m==='Scalper'?'scalper':'jessi';setChatMode(cm);const st=cm==='scalper'?'scalper':'standard';
+        // The mode IS the rule style: switching it switches the rules your trades are graded on.
+        if(window.PP_LIVE&&window.PPLiveAct){window.PP_TRADING_MODE=st;window.PPLiveAct.setTradingMode(st);notify&&notify(st==='scalper'?'Scalper mode: 5 per session, 10 per day, Scalper stops.':'Standard mode: your Standard rules and stops.');}}} size={11}/>{window.PP_LIVE&&window.ppOpenStrip&&<button onClick={()=>window.ppOpenStrip()} title={'A small always-on-top panel to keep over '+window.ppFeedName()+' (Chrome or Edge)'} style={{marginLeft:4,padding:'4px 8px',borderRadius:999,border:'1px solid var(--border2)',background:'var(--surface)',color:'var(--text)',fontSize:11.5,cursor:'pointer',whiteSpace:'nowrap'}}>▣ Open strip</button>}</div>
+      <div ref={ref} style={{flex:1,overflow:'auto',padding:'8px 20px 4px',display:'flex',flexDirection:'column',gap:12}}>
+        {msgs.map((m,i)=>m.type==='thread'&&window.PPThreadMsg?<PPThreadMsg key={m.id||i} m={m} notify={notify}/>:m.role==='user'?<div key={i} style={{alignSelf:'flex-end',background:'var(--surface2)',borderRadius:'var(--radius-bubble)',padding:'8px 12px',fontSize:13.5,maxWidth:'80%'}}>{m.text}</div>:
+          <div key={i} style={{alignSelf:'flex-start',maxWidth:'88%',width:m.card?'100%':'auto'}}><div style={{display:'grid',gridTemplateColumns:'8px 1fr',gap:8}}><span style={{width:8,height:8,borderRadius:'50%',background:JT[m.type||'coach'],marginTop:8}}></span><div style={{fontSize:13.5,lineHeight:1.55,color:m.type==='fix'?'var(--text-dim)':'var(--text)'}}>{m.typing?<span className="rf-typing" aria-label="Jessi is typing"><span></span><span></span><span></span></span>:<>{m.type==='warn'&&!m.notice&&<b style={{color:'var(--red)',fontWeight:600}}>Rule break · </b>}{window.PP_LIVE&&m.type==='coach'&&!m.streaming?ppMd(m.text):m.text}</>}{m.by&&ppByLabel(m.by)}{m.card&&card(m.card)}{m.replies&&<div style={{display:'flex',gap:4,flexWrap:'wrap',marginTop:8}}>{m.replies.map(r=><button key={r} title={lockedQ(r)?'Elite plan':undefined} onClick={()=>send(r)} style={{whiteSpace:'nowrap',fontFamily:'inherit',fontSize:12,padding:'4px 12px',borderRadius:'var(--radius-chip)',border:'1px solid var(--border2)',background:'transparent',color:'var(--text)',cursor:'pointer'}}>{lockedQ(r)?'🔒 ':''}{r}</button>)}</div>}</div></div></div>)}
+      </div>
+      {window.PP_LIVE&&window.PPBackstage&&<div style={{padding:'0 20px'}}><PPBackstage/></div>}
+      <div style={{padding:'4px 20px 16px'}}>
+        {tool&&<div role="status" style={{...v2.k,marginBottom:4}}>Jessi is reading: {String(tool).replace(/_/g,' ')}…</div>}
+        {/* 2026-11-20 Anoop: one clean line under Behind the scenes: the quick actions, then Read aloud and History. Scrolls sideways on a narrow screen instead of wrapping. */}
+        <div aria-label="Chat actions" style={{display:'flex',alignItems:'center',gap:4,flexWrap:'nowrap',overflowX:'auto',scrollbarWidth:'none',marginBottom:8}}>{QA_SHOWN.map(([ic,l,cmd])=><button key={l} onClick={()=>send(cmd)} style={{display:'flex',alignItems:'center',gap:4,flex:'none',whiteSpace:'nowrap',height:26,fontFamily:'inherit',fontSize:11.5,padding:'0 10px',borderRadius:'var(--radius-chip)',border:'1px solid var(--border)',background:'var(--surface)',color:'var(--text-mid)',cursor:'pointer'}}><span aria-hidden="true">{ic}</span>{l}{lockedQ({analyze:'Full analysis','4H bias':'4H bias',po3:'Power of 3'}[cmd])&&<span style={{...v2.k,fontSize:'var(--fs-caption)'}}>· Elite</span>}</button>)}<span aria-hidden="true" style={{width:1,height:16,background:'var(--border)',flex:'none',margin:'0 4px'}}/><PPChatTools msgs={msgs} notify={notify} inline/></div>
+        {suggest.length>0&&<div style={{display:'flex',gap:4,flexWrap:'wrap',marginBottom:8}}>{suggest.map(e=><button key={e.q} onClick={()=>send(e.q)} style={{whiteSpace:'nowrap',fontFamily:'inherit',fontSize:12,padding:'4px 12px',borderRadius:'var(--radius-chip)',border:'1px solid var(--border2)',background:'transparent',color:'var(--text)',cursor:'pointer'}}>{e.locked?'🔒 ':''}{e.q}</button>)}</div>}
+        <div style={{display:'flex',alignItems:'center',gap:8,background:'var(--surface2)',border:'1px solid var(--border)',borderRadius:'var(--radius-bubble)',padding:'4px 4px 4px 16px'}}>
+          <input value={v} onChange={e=>setV(e.target.value)} onKeyDown={e=>e.key==='Enter'&&send()} placeholder="Ask about any number, trade, or the live chart…" style={{flex:1,minWidth:0,background:'transparent',border:'none',outline:'none',color:'var(--text)',fontFamily:'inherit',fontSize:14,height:34}}/>
+          <button aria-label={listening?'Stop listening':'Voice'} aria-pressed={listening} title={listening?'Listening… click to stop':'Voice in / voice out'} onClick={micClick} style={{width:34,height:34,borderRadius:'var(--radius-btn)',border:'none',background:listening?'var(--accent-dim)':'transparent',color:listening?'var(--accent)':'var(--text-dim)',cursor:'pointer'}}>{listening?'■':'🎙'}</button>
+          {window.PP_LIVE&&msgs.some(z=>z.typing||z.streaming)?<button onClick={()=>window.PPLiveChatCancel&&window.PPLiveChatCancel()} aria-label="Stop reply" title="Stop this reply" style={{height:34,padding:'0 12px',borderRadius:'var(--radius-btn)',border:'1px solid var(--border)',background:'var(--surface)',color:'var(--text)',cursor:'pointer',fontWeight:600}}>■ Stop</button>:null}
+          <button onClick={()=>send()} aria-label="Send" style={{width:34,height:34,borderRadius:'var(--radius-btn)',border:'none',background:'var(--accent)',color:'var(--accent-active-text)',cursor:'pointer',fontWeight:800}}>↑</button></div>
+      </div>
+    </div></div>;}
+Object.assign(window,{V3Chat});
